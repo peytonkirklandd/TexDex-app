@@ -860,8 +860,7 @@ function wireInfo(button) {
     const pop = $("info-pop");
     pop.innerHTML = `<em>${esc(sp.scientific_name)}</em>
       <small>${esc(sp.group_label)} · family ${esc(sp.family)}</small>
-      ${sp.description ? `<p>${esc(sp.description)}</p>` : ""}
-      ${sp.source ? '<small class="credit">Based on Wikipedia</small>' : ""}`;
+      ${sp.description ? `<p>${esc(sp.description)}</p>` : ""}`;
     // Place it under the button (or above, if there's no room below),
     // kept inside the screen.
     const box = button.getBoundingClientRect();
@@ -939,8 +938,6 @@ async function openSpecies(speciesId) {
     ${sp.related.length ? `<p class="sec">Related species</p>
       <div class="related">${sp.related.map((r) => `<button type="button" class="pick-row" data-species="${esc(r.species_id)}">
         ${ink(r.icon)}<strong>${esc(r.common_name)}</strong><small>${esc(r.why)} · <em>${esc(r.scientific_name)}</em></small></button>`).join("")}</div>` : ""}
-    ${sp.source ? `<p class="credit">Description and fun fact written for TexDex from the Wikipedia article
-      <a href="${esc(sp.source.url)}" target="_blank" rel="noopener">${esc(sp.source.title)}</a> (CC BY-SA 4.0).</p>` : ""}
     <div class="row"><button class="btn" id="sp-compare">Compare</button><button class="btn" id="sp-close">Close</button></div>`);
   $("sp-close").addEventListener("click", closeSheet);
   $("sp-compare").addEventListener("click", () => openComparePicker(sp));
@@ -1119,7 +1116,9 @@ function renderProfile(p, status) {
       : '<p class="hand muted">Nothing yet. Take your first photo on the Catch tab.</p>'}
     <div class="foot">
       <p class="foot-note">${status.fake_id ? "Demo mode: the guesses are random, not a real identification." : "Identification: BioCLIP 2, boosted by what lives in your region this month."}
-        ${status.demo_data ? " Regions and rarity are illustrative until the real sighting data is in." : ""}</p>
+        ${status.demo_data ? " Regions and rarity are illustrative until the real sighting data is in." : ""}
+        Species descriptions and fun facts are adapted from Wikipedia
+        (<a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>).</p>
       <div class="row" style="margin-top:0"><button class="btn" id="edit-profile">Edit profile</button><button class="btn danger" id="logout">Log out</button></div>
     </div>`;
   $("profile-body").querySelectorAll(".badge").forEach((b) => b.addEventListener("click", () => toast(b.dataset.hint)));
