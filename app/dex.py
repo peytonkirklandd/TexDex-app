@@ -10,6 +10,8 @@ from __future__ import annotations
 import csv
 from pathlib import Path
 
+from .danger import danger_for
+
 # Rarest last. Used to pick "the most common tier" when a species has
 # several tiers across seasons.
 TIER_ORDER = ["common", "uncommon", "rare", "very_rare"]
@@ -97,6 +99,10 @@ class Dex:
                 "icon": extra.get("icon") or default_icon,
                 "protected": row["protected"] == "yes",
                 "venomous": row["venomous"] == "yes",
+                # Non-venom dangers (alligators, bears, rabies carriers, ...),
+                # from the app's own list in danger.py. Venomous species keep
+                # their venom warning instead, so nobody gets two.
+                "danger": None if row["venomous"] == "yes" else danger_for(row["scientific_name"], row["family"]),
             }
 
         # rarity[(species_id, region)] = {season: tier}

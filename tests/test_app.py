@@ -537,8 +537,10 @@ def test_venom_first_aid_is_shown_wherever_the_warning_is():
     from pathlib import Path
     js = (Path(__file__).parent.parent / "app" / "static" / "app.js").read_text(encoding="utf-8")
     assert 'href="tel:911"' in js and 'href="tel:18002221222"' in js
-    # The guess sheet, the new entry, and the species page.
-    assert js.count("venomous ? VENOM_HTML") == 3
+    # One function picks the warning; the guess sheet, the new entry and the
+    # species page all use it.
+    assert "if (sp.venomous) return VENOM_HTML;" in js
+    assert js.count("safetyHtml(chosen)") == 1 and js.count("${safetyHtml(sp)}") == 2
     assert "Venomous. Admire" not in js and "pick up this animal" not in js  # old one-off texts gone
 
 
@@ -961,3 +963,31 @@ def test_region_leaderboard_api(map_config):
     assert in_30["region"]["code"] == "30" and in_30["sort"] == "species"
     assert in_30["entries"][0]["username"] == "region_ace"
     assert client.get("/api/leaderboard?region=24").get_json()["entries"] == []
+
+
+
+# ---------- danger warnings (not venom) ----------
+
+def test_dangerous_animals_get_a_warning_and_harmless_ones_dont(dex):
+    from app.danger import WARNINGS, danger_for
+    by_name = {sp["common_name"]: sp for sp in dex.species.values()}
+    assert by_name["American Alligator"]["danger"]["kind"] == "alligator"
+    assert by_name["Mountain Lion"]["danger"]["kind"] == "big_cat"
+    assert by_name["Feral Hog"]["danger"]["kind"] == "hog"
+    assert by_name["Bull Shark"]["danger"]["kind"] == "shark"
+    assert by_name["Mexican Free-tailed Bat"]["danger"]["kind"] == "rabies"
+    # Same cat family as the mountain lion, but not on the list.
+    assert danger_for("Lynx rufus", "Felidae") is None
+    assert by_name["White-tailed Deer"]["danger"] is None
+    # Venomous animals keep only their venom warning.
+    assert all(sp["danger"] is None for sp in dex.species.values() if sp["venomous"])
+    # Every kind of warning has its words and steps.
+    assert all(w["label"] and w["say"] and w["steps"] for w in WARNINGS.values())
+
+
+def test_species_page_sends_the_danger_warning(client):
+    sign_up(client)
+    alligator = next(sid for sid, sp in Dex(DEMO / "species.csv", DEMO / "rarity.csv",
+                                           DEMO / "species_groups.csv").species.items()
+                     if sp["common_name"] == "American Alligator")
+    assert client.get(f"/api/species/{alligator}").get_json()["danger"]["label"] == "Dangerous"

@@ -409,7 +409,21 @@ const VENOM_HTML = `<div class="note warn">Venomous. Keep your distance; never t
 // moment that matters is when they are still standing near the animal.
 function flagsHtml(sp) {
   return (sp.venomous ? '<span class="flag warn">Venomous</span>' : "")
+    + (sp.danger ? `<span class="flag warn">${esc(sp.danger.label)}</span>` : "")
     + (sp.protected ? '<span class="flag shield">Protected</span>' : "");
+}
+
+// The safety warning for an animal: the venom one, or the one from the
+// server's danger list (alligators, bears, rabies carriers... see
+// app/danger.py), with its steps folded underneath. "" if neither applies.
+function safetyHtml(sp) {
+  if (sp.venomous) return VENOM_HTML;
+  if (!sp.danger) return "";
+  return `<div class="note warn">${esc(sp.danger.say)}
+    <details class="first-aid">
+      <summary>Staying safe</summary>
+      <ol>${sp.danger.steps.map((step) => `<li>${esc(step)}</li>`).join("")}</ol>
+    </details></div>`;
 }
 
 function guessHtml(guess, top) {
@@ -466,8 +480,8 @@ function showGuesses(data) {
     $("save-error").textContent = "";
     // Repeat the safety note next to the Save button for the chosen animal.
     $("pick-note").innerHTML = !chosen ? ""
-      : chosen.venomous ? VENOM_HTML
-      : chosen.protected ? '<p class="note shield">Protected species. Its exact spot will not be saved.</p>' : "";
+      : safetyHtml(chosen)
+        + (chosen.protected ? '<p class="note shield">Protected species. Its exact spot will not be saved.</p>' : "");
   }
 
   rows.forEach((row) => row.addEventListener("click", () => { if (!saving) choose(row.dataset.species); }));
@@ -518,7 +532,7 @@ function showReveal(r) {
       <em>${esc(sp.scientific_name)}</em>
       ${tierHtml(sp.tier)}
     </div>
-    ${sp.venomous ? VENOM_HTML : ""}
+    ${safetyHtml(sp)}
     ${!sp.protected ? ""
       : r.location_blurred ? '<p class="note shield">Protected species. To keep it safe, only a rough area was saved, not the exact spot.</p>'
       : '<p class="note shield">Protected species. No location was saved with this entry, so it won\'t appear on the map.</p>'}
@@ -834,7 +848,7 @@ async function openSpecies(speciesId) {
         <p class="facts">${esc(sp.group_label)} · family ${esc(sp.family)}</p>
       </div>
     </div>
-    ${sp.venomous ? VENOM_HTML : ""}
+    ${safetyHtml(sp)}
     ${sp.protected ? '<p class="note shield">Protected in Texas. Where it was photographed is only ever shown as a rough area.</p>' : ""}
     <p class="note">${caught
       ? `Photographed ${sp.catches.length} time${sp.catches.length > 1 ? "s" : ""}. First on ${shortDate(sp.catches[sp.catches.length - 1].caught_at)}.`
