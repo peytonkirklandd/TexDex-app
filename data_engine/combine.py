@@ -15,7 +15,7 @@ Texas).
 from __future__ import annotations
 
 # How strongly location counts. 0 = ignore location (photo only), 1 = full
-# Bayes. PLACEHOLDER: pick the final value from the accuracy report.
+# Bayes. PLACEHOLDER: chosen by hand, not tuned on a test set.
 # Why not just 1: sighting counts are extremely lopsided (a mockingbird can
 # be 1000x more reported than an ocelot), and at full strength that would
 # drown out a clear photo of a rare animal. Raising to a power below 1

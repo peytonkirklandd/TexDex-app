@@ -18,11 +18,11 @@ TexDex identifies Texas wildlife from a live photo and saves each new species to
 
 ## Positioning
 
-The data engine makes TexDex different. Rarity tiers and a "what lives here this month" location boost come from real GBIF sightings in Texas, and a published accuracy report states how well the identification works. A generic species-ID app can't honestly claim Texas-specific rarity, seasonal likelihood by ecoregion, or a self-reported accuracy record.
+The data engine makes TexDex different. Rarity tiers and a "what lives here this month" location boost come from real GBIF sightings in Texas. A generic species-ID app can't honestly claim Texas-specific rarity or seasonal likelihood by ecoregion.
 
 ## Operating Context
 
-- Phone browser, served over https (needed for the camera). The planned deployment is a free Hugging Face Space. It is not deployed yet.
+- Phone browser, served over https (needed for the camera). Deployed on Google Cloud Run: https://texdex-732605669375.us-central1.run.app
 - Four tabs: **Catch** (live rear camera only; no camera-roll uploads), **Dex** (12 EPA Level III ecoregions plus Gulf waters, filtered by animal group), **Map** (Texas by ecoregion, with one pin per located catch), **Profile** (level, XP, stamps, progress per group, latest entries).
 - Catch flow: take a photo, run a quality check (blurry, too dark, or too far away, explained in plain words), see the top 3 guesses from BioCLIP 2, then confirm one and save it.
 - Two-person team: Person A owns `data_engine/` (data and AI) and Person B owns `app/` (app and backend). `contract/` and `docs/interface.md` change only when both agree.
@@ -32,7 +32,7 @@ The data engine makes TexDex different. Rarity tiers and a "what lives here this
 - Texas only. Animal groups: birds, mammals, reptiles, amphibians, fish, sharks and rays. Fish and water sightings are in scope.
 - Identification is BioCLIP 2 combined with the regional and monthly boost. The app only calls `identify()` and never changes the model logic.
 - Protected-species locations must never be shown unblurred anywhere: map, API, logs, or exports. They are pinned to a rough 25 km area only.
-- Stack: Flask (`app/server.py`) with a plain HTML/CSS/JS front end in `app/static/`. Storage is SQLite for now; the Supabase schema is written but not applied.
+- Stack: Flask (`app/server.py`) with a plain HTML/CSS/JS front end in `app/static/`. Accounts, catches and photos are stored in Supabase (Auth, Postgres with row-level security, a private photo bucket).
 - Venomous species get a warning.
 - Out of scope (do not design for these): weekly forecasts, zoo or aquarium detection, iNaturalist export, leaderboards or social features, native mobile apps, training our own model.
 - Code must stay simple enough for both teammates to explain without AI in the interview.
@@ -45,14 +45,14 @@ The data engine makes TexDex different. Rarity tiers and a "what lives here this
 
 ## Evidence on Hand
 
-- Species, region, rarity, and protected flags in `app/demo_data/` are **demo data**: real Texas species with illustrative values. They will be replaced by Person A's GBIF tables. Never present demo values as real statistics.
+- The live species list, rarity and month tables are Person A's GBIF tables (1,356 species). `app/demo_data/` holds an 84-species **demo set** with illustrative values, used only for tests and offline runs. Never present demo values as real statistics.
 - Ecoregion shapes (EPA) and the Texas outline (U.S. Census Bureau) are real and downloaded to `data/`, not committed.
-- The accuracy report is not published yet. Do not invent accuracy numbers, user counts, testimonials, or press.
+- Do not invent accuracy numbers, user counts, testimonials, or press.
 
 ## Product Principles
 
 1. **Trail first.** Every screen should work for one hand, in sunlight, in a few seconds. Speed from sighting to saved entry comes before extras.
-2. **Show the data, honestly.** Rarity, seasonal likelihood, and accuracy are the product's edge. Surface them clearly, and never overstate what the model or the data knows.
+2. **Show the data, honestly.** Rarity and seasonal likelihood are the product's edge. Surface them clearly, and never overstate what the model or the data knows.
 3. **Protect the animals.** Protected-species privacy is never traded for a nicer map or a richer feature.
 4. **Curiosity over competition.** The rewards are personal discovery and collection, not ranking against other people.
 5. **Simple enough to explain.** Prefer the plain solution both teammates can defend in the interview.

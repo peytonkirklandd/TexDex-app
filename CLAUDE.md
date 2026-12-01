@@ -1,13 +1,13 @@
 # TexDex-app (Case 2)
 
 ## Goal
-A Texas-only web app: a user photographs a wild animal, an AI model (BioCLIP 2) identifies the species, and each new species is saved to the user's collection and a shared map. What makes it ours is the **data engine**: rarity tiers and a "what lives here this month" location boost built from real GBIF sightings, plus a published accuracy report. The app is the front end for that work.
+A Texas-only web app: a user photographs a wild animal, an AI model (BioCLIP 2) identifies the species, and each new species is saved to the user's collection and a shared map. What makes it ours is the **data engine**: rarity tiers and a "what lives here this month" location boost built from real GBIF sightings. The app is the front end for that work.
 
 Final files are due before class on **Tue Dec 1, 2026**. Code freeze is **Sun Nov 30**.
 
 ## Who owns what
-- **Person A (Data + AI)** owns `data_engine/`: GBIF cleaning, ecoregions/counties, species list, rarity, month-by-region table, BioCLIP setup, the real ID function, accuracy report, venomous warnings, species pages.
-- **Person B (App + Backend)** owns `app/`: Supabase tables + row-level security, sign-up/log-in/profile, catch flow, My Collection, shared map with protected species blurred, duplicate-photo check, deployment to Hugging Face.
+- **Person A (Data + AI)** owns `data_engine/`: GBIF cleaning, ecoregions/counties, species list, rarity, month-by-region table, BioCLIP setup, the real ID function, venomous warnings, species pages.
+- **Person B (App + Backend)** owns `app/`: Supabase tables + row-level security, sign-up/log-in/profile, catch flow, My Collection, shared map with protected species blurred, duplicate-photo check, deployment to Google Cloud Run.
 - **Shared, both must agree before changing:** `contract/` and `docs/interface.md`.
 
 Each session's brief is in `docs/brief-person-a.md` or `docs/brief-person-b.md`. Read yours before starting work.
@@ -35,9 +35,9 @@ Both of us will be quizzed on the whole project (Dec 10 or 12), so:
 - Python 3.11+, `pytest` for tests
 - Supabase (auth + Postgres with row-level security)
 - BioCLIP 2 for identification
-- Deployment: free Hugging Face Space (B confirms BioCLIP 2 fits during setup)
+- Deployment: Google Cloud Run (`app/deploy/`); Hugging Face's free tier no longer runs Docker apps
 - Web framework: **Flask** (Python server in `app/server.py`, plain HTML/CSS/JavaScript front end in `app/static/`). Local storage is SQLite until the Supabase project exists.
 
 ## Scope guardrails
 Cut list (do NOT build): this-week forecast, zoo/aquarium detection, iNaturalist export, leaderboards/social, native mobile apps, training our own model.
-If we miss Checkpoint 2 (Nov 23): cut species pages first, then the duplicate-photo check. Never cut accounts/collections, identification, rarity, the accuracy report, or tests.
+If we miss Checkpoint 2 (Nov 23): cut species pages first, then the duplicate-photo check. Never cut accounts/collections, identification, rarity, or tests.
