@@ -3,6 +3,15 @@
     gcloud auth login                       (once, in your browser)
     gcloud config set project <project-id>  (once)
     python -m app.deploy.cloud_run
+    python -m app.deploy.cloud_run --preview   (a second copy, to compare)
+
+--preview deploys the code you have checked out to a SEPARATE service,
+"texdex-preview", with its own link. The live "texdex" service is not
+touched, so the old and new versions can be opened side by side. Both use
+the same Supabase project (accounts, catches, the shared map), so run any
+new files in app/supabase/migrations/ first, and remember that catches made
+on the preview are real. Delete the preview when done:
+    gcloud run services delete texdex-preview --region us-central1
 
 What it does:
   1. Copies what the server needs into a temporary folder:
@@ -35,6 +44,7 @@ Settings, and why:
 """
 from __future__ import annotations
 
+import argparse
 import shutil
 import subprocess
 import sys
@@ -46,6 +56,7 @@ from app.config import load_config
 ROOT = Path(__file__).resolve().parents[2]
 HERE = Path(__file__).resolve().parent
 SERVICE = "texdex"
+PREVIEW_SERVICE = "texdex-preview"
 REGION = "us-central1"  # one of the regions where Cloud Run's free allowance applies
 FOLDERS = ["app", "contract", "data_engine"]
 DATA_FILES = ["species.csv", "rarity.csv", "species_groups.csv", "month_region.csv",
@@ -59,6 +70,10 @@ def tracked_files() -> list[str]:
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description="Deploy TexDex to Google Cloud Run.")
+    parser.add_argument("--preview", action="store_true",
+                        help=f"deploy to the separate '{PREVIEW_SERVICE}' service instead of the live one")
+    service = PREVIEW_SERVICE if parser.parse_args().preview else SERVICE
     config = load_config()
     if not (config["supabase_url"] and config["supabase_key"]):
         sys.exit("Put SUPABASE_URL and SUPABASE_ANON_KEY in .env first.")
@@ -87,7 +102,7 @@ def main() -> None:
 
         settings = f"SUPABASE_URL={config['supabase_url']},SUPABASE_ANON_KEY={config['supabase_key']}"
         subprocess.run([
-            gcloud, "run", "deploy", SERVICE, "--source", str(stage), "--region", REGION,
+            gcloud, "run", "deploy", service, "--source", str(stage), "--region", REGION,
             "--memory", "4Gi", "--cpu", "2", "--max-instances", "1", "--min-instances", "0",
             "--cpu-boost", "--no-cpu-throttling", "--timeout", "300", "--allow-unauthenticated",
             "--set-env-vars", settings, "--quiet",
