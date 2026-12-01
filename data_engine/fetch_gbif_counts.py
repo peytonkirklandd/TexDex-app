@@ -44,11 +44,11 @@ CHORDATA = 44                # GBIF's id for "animals with a backbone"
 TEXAS_GADM = "USA.44_1"      # GBIF's id for the state of Texas (GADM boundaries)
 FIRST_YEAR = 2000
 # A species needs at least this many Texas records to be listed. Keeps out
-# one-off strays and misidentifications. PLACEHOLDER value.
+# one-off strays and misidentifications.
 MIN_SIGHTINGS = 5
 
 # Rough outline of Texas Gulf waters, just seaward of the barrier islands,
-# out to roughly 100 km: (longitude, latitude) corners. Hand-drawn PLACEHOLDER.
+# out to roughly 100 km: (longitude, latitude) corners. Hand-drawn.
 GULF_OUTLINE = [(-93.84, 29.62), (-94.75, 29.22), (-95.30, 28.87), (-96.00, 28.52), (-96.40, 28.30),
                 (-97.00, 27.80), (-97.30, 27.00), (-97.12, 26.05), (-96.00, 26.00), (-94.50, 27.50),
                 (-93.80, 28.80)]

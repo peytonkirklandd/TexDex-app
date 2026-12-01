@@ -35,8 +35,8 @@ Both of us will be quizzed on the whole project (Dec 10 or 12), so:
 - Python 3.11+, `pytest` for tests
 - Supabase (auth + Postgres with row-level security)
 - BioCLIP 2 for identification
-- Deployment: Google Cloud Run (`app/deploy/`); Hugging Face's free tier no longer runs Docker apps
-- Web framework: **Flask** (Python server in `app/server.py`, plain HTML/CSS/JavaScript front end in `app/static/`). Local storage is SQLite until the Supabase project exists.
+- Deployment: Google Cloud Run (`app/deploy/`)
+- Web framework: **Flask** (Python server in `app/server.py`, plain HTML/CSS/JavaScript front end in `app/static/`). Storage is Supabase (`app/supabase_store.py`).
 
 ## Scope guardrails
 Cut list (do NOT build): this-week forecast, zoo/aquarium detection, iNaturalist export, leaderboards/social, native mobile apps, training our own model.

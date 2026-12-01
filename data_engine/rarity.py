@@ -20,8 +20,6 @@ Two methods, both answer "how often does this species turn up here, this season?
    visit removes the "300 grackles" problem, and dividing by the number of
    visits removes the "this region just has more observers" problem. This is
    the same idea eBird uses for its frequency charts.
-
-PLACEHOLDERS to settle with real data: the tier cutoffs and the season months.
 """
 from __future__ import annotations
 
@@ -30,8 +28,7 @@ from collections import defaultdict
 from datetime import date
 from pathlib import Path
 
-# Meteorological seasons. PLACEHOLDER: docs/interface.md lists the season
-# definition as an open decision for setup week.
+# Meteorological seasons.
 SEASON_BY_MONTH = {
     12: "winter", 1: "winter", 2: "winter",
     3: "spring", 4: "spring", 5: "spring",
@@ -40,7 +37,7 @@ SEASON_BY_MONTH = {
 }
 
 # (minimum value, tier name), checked top to bottom. Anything below the last
-# cutoff is "very_rare". PLACEHOLDER numbers until we see the real spread.
+# cutoff is "very_rare".
 # Each tier is 10x rarer than the one above, because species counts are very
 # lopsided (a few species make up most sightings), so equal steps would put
 # almost everything in the bottom tier.

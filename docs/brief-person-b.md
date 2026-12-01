@@ -8,11 +8,7 @@ Read `CLAUDE.md` and `docs/interface.md` first.
 ## Don't touch
 `data_engine/`, `contract/`, `docs/interface.md` (ask first if the contract seems wrong). Never change model or ID logic; only call `identify()`.
 
-## Build against mocks until A delivers
-- Species/rarity data: `mocks/species_sample.csv`, `mocks/rarity_sample.csv`
-- Identification: `from contract import identify` returns fake guesses while `USE_FAKE_ID=1` (the default)
-
-## Tasks (as built)
+## Tasks
 
 **Setup**
 - [x] GitHub repo (this starter), folder structure and `.gitignore`

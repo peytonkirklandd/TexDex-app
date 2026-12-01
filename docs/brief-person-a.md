@@ -8,7 +8,7 @@ Read `CLAUDE.md` and `docs/interface.md` first.
 ## Don't touch
 `app/`, `contract/`, `docs/interface.md` (ask first if the contract seems wrong).
 
-## Tasks (as built)
+## Tasks
 
 **Setup**
 - [x] Download the EPA Level III ecoregions and the Texas outline
