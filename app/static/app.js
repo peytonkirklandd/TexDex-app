@@ -39,6 +39,16 @@ async function api(path, options = {}) {
   return { ok: response.ok, status: response.status, data };
 }
 
+// Most server errors are one sentence. A few (photo problems, journal storage
+// unreachable) are a card: {title, message, tip}. This turns either kind into
+// a sentence for places that show plain text, so the page never prints
+// "[object Object]".
+function errorText(error, fallback) {
+  if (!error) return fallback;
+  if (typeof error === "string") return error;
+  return [error.message, error.tip].filter(Boolean).join(" ") || fallback;
+}
+
 function toast(message) {
   const el = $("toast");
   el.textContent = message;
@@ -169,7 +179,7 @@ $("auth-form").addEventListener("submit", async (event) => {
     return;
   }
   if (!result.ok) {
-    const message = result.data.error || "That didn't work. Please try again.";
+    const message = errorText(result.data.error, "That didn't work. Please try again.");
     // The server's messages start with the field they are about.
     if (/^(usernames|that username is taken)/i.test(message)) fieldError("username", message);
     else if (/^passwords/i.test(message)) fieldError("password", message);
@@ -449,7 +459,7 @@ function showGuesses(data) {
     saveButton.disabled = false;
     // The error says what to do next (try again, or retake if the photo expired).
     saveButton.textContent = "Save to my Dex";
-    $("save-error").textContent = result.data.error || "That entry didn't save. Please try again.";
+    $("save-error").textContent = errorText(result.data.error, "That entry didn't save. Please try again.");
   });
 }
 
@@ -839,7 +849,7 @@ function editProfile(p) {
   }));
   $("edit-save").addEventListener("click", async () => {
     const result = await api("/api/profile", { json: { display_name: $("edit-name").value, avatar } });
-    if (!result.ok) return toast(result.data.error || "Couldn't save.");
+    if (!result.ok) return toast(errorText(result.data.error, "Couldn't save."));
     closeSheet();
     loadProfile();
   });

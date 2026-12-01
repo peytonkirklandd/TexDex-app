@@ -84,6 +84,23 @@ def test_data_calls_need_a_logged_in_user():
             sb.catches_for_user(DB, "anyone")
 
 
+def test_unreachable_supabase_gives_a_plain_message(monkeypatch, tmp_path):
+    """A paused or unreachable Supabase project must give the person a
+    readable 503 message, not a crash page."""
+    def no_network(*args, **kwargs):
+        raise sb.requests.ConnectionError("Failed to resolve 'paused.supabase.co'")
+    monkeypatch.setattr(sb.requests, "post", no_network)
+    config = load_config()
+    config.update(supabase_url="https://paused.supabase.co", supabase_key="sb_publishable_test",
+                  use_fake_id=True, warm_up_model=False, photo_dir=tmp_path / "photos")
+    client = create_app(config).test_client()
+
+    response = client.post("/api/login", json={"username": "someone", "password": "made-up-test-pw"})
+    error = response.get_json()["error"]
+    assert response.status_code == 503 and error["code"] == "storage"
+    assert error["message"] and "paused.supabase.co" not in str(error)  # no internals shown
+
+
 # ---------- against the real Supabase project (opt-in) ----------
 
 live = pytest.mark.skipif(os.getenv("TEXDEX_TEST_SUPABASE") != "1",
