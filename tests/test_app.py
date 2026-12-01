@@ -1026,3 +1026,40 @@ def test_species_without_text_just_shows_none(tmp_path):
     (tmp_path / "r.csv").write_text("species_id,region,season,rarity_tier\n")
     sp = Dex(tmp_path / "s.csv", tmp_path / "r.csv").species["x1"]
     assert sp["description"] == "" and sp["fun_fact"] == "" and sp["source"] is None
+
+
+# ---------- streaks and seasonal badges ----------
+
+def catches_on(*stamps, species="sp_0001"):
+    return [{"species_id": species, "caught_at": s, "region": "", "tier": "common", "xp": 40} for s in stamps]
+
+
+def test_streak_counts_days_in_a_row_in_texas_time():
+    from datetime import date
+    # 7 pm in Austin on Dec 3 is 1 am UTC on Dec 4: it must count as Dec 3.
+    days = catches_on("2026-12-01T15:00:00+00:00", "2026-12-02T15:00:00+00:00",
+                      "2026-12-04T01:00:00+00:00")
+    assert game.texas_day(days[2]["caught_at"]) == date(2026, 12, 3)
+    streak = game.streaks(days, today=date(2026, 12, 3))
+    assert streak == {"current": 3, "best": 3, "today_done": True}
+    # The next day the streak is still alive (you have today to log something)...
+    assert game.streaks(days, today=date(2026, 12, 4))["current"] == 3
+    # ...but after a whole empty day it's gone; the best is kept.
+    assert game.streaks(days, today=date(2026, 12, 5)) == {"current": 0, "best": 3, "today_done": False}
+    assert game.streaks([], today=date(2026, 12, 5)) == {"current": 0, "best": 0, "today_done": False}
+
+
+def test_streak_badges_use_the_best_streak(dex):
+    week = catches_on(*[f"2026-11-{d:02d}T18:00:00+00:00" for d in range(1, 8)])
+    earned = {b["key"] for b in game.badges(week, dex) if b["earned"]}
+    assert {"streak_3", "streak_7"} <= earned and "streak_30" not in earned
+
+
+def test_seasonal_badges(dex):
+    winter = [c for i, sid in enumerate(list(dex.species)[:10])
+              for c in catches_on(f"2026-01-{i + 1:02d}T18:00:00+00:00", species=sid)]
+    earned = {b["key"] for b in game.badges(winter, dex) if b["earned"]}
+    assert "season_winter" in earned and "season_summer" not in earned and "all_seasons" not in earned
+    every_season = catches_on("2026-01-05T18:00:00+00:00", "2026-04-05T18:00:00+00:00",
+                              "2026-07-05T18:00:00+00:00", "2026-10-05T18:00:00+00:00")
+    assert "all_seasons" in {b["key"] for b in game.badges(every_season, dex) if b["earned"]}

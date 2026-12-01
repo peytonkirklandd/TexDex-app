@@ -1084,7 +1084,9 @@ function renderProfile(p, status) {
       <tr><td>Photos logged</td><td>${s.catches}</td></tr>
       <tr><td>Regions explored${s.catches && !s.regions ? '<br><small>Only photos with a location count</small>' : ""}</td><td>${s.regions} <small>of ${s.regions_total}</small></td></tr>
       <tr><td>Rarest find</td><td>${s.rarest ? esc(s.rarest.common_name) : "none yet"}</td></tr>
+      <tr><td>Daily streak</td><td>${s.streak.current} day${s.streak.current === 1 ? "" : "s"} <small>best ${s.streak.best}</small></td></tr>
     </table>
+    ${streakNudge(s.streak)}
     <p class="sec">By kind of animal</p>
     ${p.groups.map((g) => `<div class="gp">${ink(g.icon)}
       <div>${esc(g.label)}<div class="meter"><i style="width:${100 * g.caught / Math.max(1, g.total)}%"></i></div></div>
@@ -1106,6 +1108,13 @@ function renderProfile(p, status) {
   $("logout").addEventListener("click", async () => { await api("/api/logout", { method: "POST" }); showAuth(); });
   $("edit-profile").addEventListener("click", () => editProfile(p));
   $("open-boards").addEventListener("click", () => openLeaderboard());
+}
+
+// A short line under the tally: keep a live streak going, or start one.
+function streakNudge(streak) {
+  if (streak.today_done) return `<p class="note tip">Logged today: your streak is ${streak.current} day${streak.current === 1 ? "" : "s"}.</p>`;
+  if (streak.current) return `<p class="note tip">Log something today to keep your ${streak.current}-day streak going.</p>`;
+  return "";
 }
 
 // A profile's picture if it has one, otherwise its seal (emoji stamp).

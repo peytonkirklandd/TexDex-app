@@ -14,3 +14,4 @@ pillow>=10
 flask>=3.0
 requests>=2.31        # talks to Supabase (app/supabase_store.py)
 python-dotenv>=1.0    # reads settings from .env
+tzdata>=2024.1        # time zones (Texas time for streaks) where the system has none
