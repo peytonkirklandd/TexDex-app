@@ -246,6 +246,14 @@ def set_notes(db: SupabaseDB, user_id, catch_id: int, notes: str) -> bool:
     return len(rows) == 1
 
 
+def first_logged(db: SupabaseDB, species_id: str) -> list[dict]:
+    """Who logged this species first in each region. Comes from the
+    first_logged view (schema.sql), which can see everyone's catches but
+    only hands out region, username and date."""
+    return _rows(db, "first_logged", {"species_id": f"eq.{species_id}",
+                                      "select": "region,username,caught_at"})
+
+
 def all_catch_points(db: SupabaseDB) -> list[dict]:
     """Pins for the shared map: your own catches (full rows) plus everyone
     else's from the shared_map_points view, which has no user ids or photos."""

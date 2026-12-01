@@ -112,6 +112,20 @@ create view shared_map_points with (security_invoker = false) as
 revoke all on shared_map_points from anon, public;
 grant select on shared_map_points to authenticated;
 
+-- "First logged in [region] by @user": the earliest catch of each species in
+-- each region. Like the map view, it runs with the owner's rights so it can
+-- see everyone's catches, but it only hands out region, username and date:
+-- no location, photo or notes. (distinct on keeps the first row of each
+-- species + region group, and the order by makes that the earliest.)
+create view first_logged with (security_invoker = false) as
+    select distinct on (c.species_id, c.region)
+           c.species_id, c.region, p.username, c.caught_at
+    from catches c join profiles p on p.id = c.user_id
+    where c.region <> ''
+    order by c.species_id, c.region, c.caught_at, c.id;
+revoke all on first_logged from anon, public;
+grant select on first_logged to authenticated;
+
 -- Photos live in a private Storage bucket, one folder per user
 -- ("<user id>/<random>.jpg"). You can upload to and read only your own folder.
 insert into storage.buckets (id, name, public) values ('photos', 'photos', false)

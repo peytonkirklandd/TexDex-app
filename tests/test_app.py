@@ -720,3 +720,48 @@ def test_old_database_gets_the_notes_column(tmp_path):
     store.init_db(db)
     with store.connect(db) as conn:
         assert "notes" in {r["name"] for r in conn.execute("PRAGMA table_info(catches)")}
+
+
+# ---------- first logged in [region] by @user ----------
+
+def test_first_catch_in_a_region_is_credited_to_that_user(config, dex, tmp_path):
+    db = config["db_path"]
+    store.init_db(db)
+    flow = CatchFlow(config, dex)
+    first = store.create_user(db, "early_bird", "not-a-real-password", "Early")
+    second = store.create_user(db, "late_comer", "not-a-real-password", "Late")
+    flow.region_at = lambda lat, lon: "30" if lat is not None else ""  # skip the shape file
+
+    def catch(user, lat=AUSTIN[0], lon=AUSTIN[1]):
+        photo = tmp_path / f"{secrets_hex()}.jpg"
+        sharp_image().save(photo)
+        pending = store.add_pending(db, user, str(photo), secrets_hex(), lat, lon,
+                                    [{"species_id": "sp_0001", "confidence": 0.9}])
+        return flow.confirm_catch(user, pending, "sp_0001")
+
+    assert catch(first)["first_in_region"] is True
+    assert catch(second)["first_in_region"] is False     # already taken
+    assert catch(first, None, None)["first_in_region"] is False  # no location, no region
+    firsts = store.first_logged(db, "sp_0001")
+    assert [(f["region"], f["username"]) for f in firsts] == [("30", "early_bird")]
+
+
+def secrets_hex() -> str:
+    import secrets
+    return secrets.token_hex(6)
+
+
+def test_species_page_lists_first_logged_without_locations(map_config):
+    owner, other = create_app(map_config).test_client(), create_app(map_config).test_client()
+    sign_up(owner, "pioneer")
+    sign_up(other, "follower")
+    reveal = catch_one(owner)
+    assert reveal["first_in_region"] is True
+    sid = reveal["species"]["species_id"]
+
+    mine = owner.get(f"/api/species/{sid}").get_json()["first_logged"]
+    theirs = other.get(f"/api/species/{sid}").get_json()["first_logged"]
+    assert mine[0]["you"] is True and theirs[0]["you"] is False
+    assert theirs[0]["username"] == "pioneer" and theirs[0]["region"]["code"] == "30"
+    # Only region, name and date: never where exactly, or the photo.
+    assert set(theirs[0]) == {"region", "username", "date", "you"}

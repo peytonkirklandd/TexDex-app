@@ -287,6 +287,22 @@ def set_notes(db_path, user_id, catch_id: int, notes: str) -> bool:
         return cur.rowcount == 1
 
 
+def first_logged(db_path, species_id: str) -> list[dict]:
+    """Who logged this species first in each region: [{region, username,
+    caught_at}], one per region. Catches with no region (no location) don't
+    count. Worked out from the catches every time, so it can never disagree
+    with them. Only the username is shared: no location, photo or notes."""
+    with connect(db_path) as conn:
+        rows = conn.execute(
+            "SELECT c.region, u.username, c.caught_at FROM catches c JOIN users u ON u.id = c.user_id "
+            "WHERE c.species_id = ? AND c.region != '' ORDER BY c.caught_at, c.id",
+            (species_id,)).fetchall()
+    first = {}
+    for row in rows:  # oldest first, so the first row seen per region wins
+        first.setdefault(row["region"], dict(row))
+    return list(first.values())
+
+
 def all_catch_points(db_path) -> list[dict]:
     """Every user's catches for the shared map. The coordinates in the table
     are already blurred for protected species (see privacy.py)."""

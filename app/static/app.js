@@ -522,6 +522,7 @@ function showReveal(r) {
     ${!sp.protected ? ""
       : r.location_blurred ? '<p class="note shield">Protected species. To keep it safe, only a rough area was saved, not the exact spot.</p>'
       : '<p class="note shield">Protected species. No location was saved with this entry, so it won\'t appear on the map.</p>'}
+    ${r.first_in_region ? `<p class="note tip">First ever logged in the ${esc(r.region.name)}! Your name goes in the book for this one.</p>` : ""}
     <p class="rv-xp">+${r.xp} XP</p>
     <div class="rank">
       <div class="line"><span>${r.leveled_up ? "Promoted: " : ""}Level ${lvl.level}, ${esc(lvl.title)}</span><span>${lvl.xp_to_next} XP to go</span></div>
@@ -745,6 +746,9 @@ async function openSpecies(speciesId) {
       ? `Photographed ${sp.catches.length} time${sp.catches.length > 1 ? "s" : ""}. First on ${shortDate(sp.catches[sp.catches.length - 1].caught_at)}.`
       : "Not found yet. The regions and seasons below say where to look."}</p>
     ${caught ? notesHtml(sp) : ""}
+    ${sp.first_logged.length ? `<p class="sec">First logged</p>
+      <ul class="firsts">${sp.first_logged.map((f) => `<li><i class="sw" style="--c:${esc(f.region.color)}"></i>
+        <span><strong>${esc(f.region.name)}</strong><small>${f.you ? "by you" : "by @" + esc(f.username)}, ${shortDate(f.date)}</small></span></li>`).join("")}</ul>` : ""}
     <p class="sec">Where and when it lives</p>
     ${where ? seasonKey + seasonHead + where : '<p class="muted">No region records yet.</p>'}
     ${rarityExplainHtml(sp)}

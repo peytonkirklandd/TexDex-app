@@ -192,6 +192,9 @@ class CatchFlow:
         tier = self.dex.tier(species_id, region or None, season_of(date.today()))
         xp = game.xp_for_catch(tier, is_new)
         save_lat, save_lon = location_to_store(sp["protected"], pending["latitude"], pending["longitude"])
+        # Checked BEFORE saving: is anyone already first for this species here?
+        first_in_region = bool(region) and all(
+            f["region"] != region for f in self.store.first_logged(self.db, species_id))
 
         catch_id = self.store.add_catch(
             self.db, user_id=user_id, species_id=species_id, photo_file=pending["photo_file"],
@@ -212,6 +215,7 @@ class CatchFlow:
             "leveled_up": level_after["level"] > level_before["level"],
             "new_badges": new_badges,
             "region": self.dex_region(region),
+            "first_in_region": first_in_region,
             "location_blurred": sp["protected"] and save_lat is not None,
             "species_count": len({c["species_id"] for c in after}),
         }

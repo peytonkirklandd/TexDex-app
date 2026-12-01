@@ -238,6 +238,11 @@ def create_app(config: dict | None = None) -> Flask:
                               "region": flow.dex_region(c["region"]),
                               "notes": c.get("notes") or ""} for c in reversed(mine)]
         detail["notes_max"] = NOTES_MAX
+        me = store.get_user(db, g.user_id)["username"]
+        detail["first_logged"] = [
+            {"region": flow.dex_region(f["region"]), "username": f["username"],
+             "date": f["caught_at"][:10], "you": f["username"] == me}
+            for f in store.first_logged(db, species_id)]
         # For the "How rarity works" note. The cutoffs come straight from
         # Person A's rarity.py (read only), so the explanation can never
         # disagree with how the tiers were actually built.
