@@ -71,6 +71,19 @@ def send_photo(client, image=None, lat=AUSTIN[0], lon=AUSTIN[1]):
     return client.post("/api/identify", data=data, content_type="multipart/form-data")
 
 
+def save_catch(flow, user, species_id, lat=None, lon=None) -> dict:
+    """Save a catch straight through the catch flow, skipping the camera and
+    the model: a pending ID where the "model" guessed species_id, then the
+    user confirming it. Returns the reveal, like a real catch."""
+    import secrets
+    flow.photo_dir.mkdir(parents=True, exist_ok=True)
+    photo = flow.photo_dir / f"{secrets.token_hex(6)}.jpg"
+    sharp_image().save(photo)
+    pending = store.add_pending(flow.db, user, str(photo), secrets.token_hex(6), lat, lon,
+                                [{"species_id": species_id, "confidence": 0.9}])
+    return flow.confirm_catch(user, pending, species_id)
+
+
 # ---------- photo checks ----------
 
 def test_sharp_photo_passes():
@@ -364,21 +377,13 @@ def test_other_users_cannot_load_your_photo(config):
     assert bob.get("/api/dex").get_json()["caught"] == 0  # collections are per user
 
 
-def test_protected_species_location_is_blurred_before_saving(config, dex, tmp_path):
+def test_protected_species_location_is_blurred_before_saving(config, dex):
     store.init_db(config["db_path"])
     user = store.create_user(config["db_path"], "ocelot_fan", "not-a-real-password", "Fan")
     flow = CatchFlow(config, dex)
     exact = (26.1234, -97.5678)
-
-    def catch(species_id):
-        photo = tmp_path / f"{species_id}.jpg"
-        sharp_image().save(photo)
-        pending = store.add_pending(config["db_path"], user, str(photo), species_id, *exact,
-                                    [{"species_id": species_id, "confidence": 0.9}])
-        return flow.confirm_catch(user, pending, species_id)
-
-    ocelot = catch("sp_0006")      # protected
-    deer = catch("sp_0007")        # not protected
+    ocelot = save_catch(flow, user, "sp_0006", *exact)   # protected
+    deer = save_catch(flow, user, "sp_0007", *exact)     # not protected
     rows = {c["species_id"]: c for c in store.catches_for_user(config["db_path"], user)}
 
     assert ocelot["location_blurred"] and not deer["location_blurred"]
@@ -724,7 +729,7 @@ def test_old_database_gets_the_notes_column(tmp_path):
 
 # ---------- first logged in [region] by @user ----------
 
-def test_first_catch_in_a_region_is_credited_to_that_user(config, dex, tmp_path):
+def test_first_catch_in_a_region_is_credited_to_that_user(config, dex):
     db = config["db_path"]
     store.init_db(db)
     flow = CatchFlow(config, dex)
@@ -732,23 +737,11 @@ def test_first_catch_in_a_region_is_credited_to_that_user(config, dex, tmp_path)
     second = store.create_user(db, "late_comer", "not-a-real-password", "Late")
     flow.region_at = lambda lat, lon: "30" if lat is not None else ""  # skip the shape file
 
-    def catch(user, lat=AUSTIN[0], lon=AUSTIN[1]):
-        photo = tmp_path / f"{secrets_hex()}.jpg"
-        sharp_image().save(photo)
-        pending = store.add_pending(db, user, str(photo), secrets_hex(), lat, lon,
-                                    [{"species_id": "sp_0001", "confidence": 0.9}])
-        return flow.confirm_catch(user, pending, "sp_0001")
-
-    assert catch(first)["first_in_region"] is True
-    assert catch(second)["first_in_region"] is False     # already taken
-    assert catch(first, None, None)["first_in_region"] is False  # no location, no region
+    assert save_catch(flow, first, "sp_0001", *AUSTIN)["first_in_region"] is True
+    assert save_catch(flow, second, "sp_0001", *AUSTIN)["first_in_region"] is False  # already taken
+    assert save_catch(flow, first, "sp_0001")["first_in_region"] is False  # no location, no region
     firsts = store.first_logged(db, "sp_0001")
     assert [(f["region"], f["username"]) for f in firsts] == [("30", "early_bird")]
-
-
-def secrets_hex() -> str:
-    import secrets
-    return secrets.token_hex(6)
 
 
 def test_species_page_lists_first_logged_without_locations(map_config):
@@ -847,7 +840,7 @@ def test_bounty_bonus_is_paid_once_per_month(dex):
     assert bounty.bonus_xp(dex, not_bounty, [], today) == 0
 
 
-def test_catching_a_bounty_adds_the_bonus_to_saved_xp(config, dex, tmp_path):
+def test_catching_a_bounty_adds_the_bonus_to_saved_xp(config, dex):
     from datetime import date
     from app import bounty
     db = config["db_path"]
@@ -857,18 +850,11 @@ def test_catching_a_bounty_adds_the_bonus_to_saved_xp(config, dex, tmp_path):
     sid, _tier, bonus = bounty.bounties_for(dex, today.year, today.month)[0]
     flow = CatchFlow(config, dex)
 
-    def catch():
-        photo = tmp_path / f"{secrets_hex()}.jpg"
-        sharp_image().save(photo)
-        pending = store.add_pending(db, user, str(photo), secrets_hex(), None, None,
-                                    [{"species_id": sid, "confidence": 0.9}])
-        return flow.confirm_catch(user, pending, sid)
-
-    first = catch()
+    first = save_catch(flow, user, sid)
     assert first["bounty_xp"] == bonus
     assert first["xp"] == game.xp_for_catch(first["species"]["tier"], True) + bonus
     assert store.catches_for_user(db, user)[0]["xp"] == first["xp"]  # the bonus is saved
-    assert catch()["bounty_xp"] == 0  # same species, same month
+    assert save_catch(flow, user, sid)["bounty_xp"] == 0  # same species, same month
 
 
 def test_bounties_api_shows_claimed(client):
