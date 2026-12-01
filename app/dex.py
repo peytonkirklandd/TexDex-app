@@ -161,10 +161,14 @@ class Dex:
         # Collection = which species appear in the catches. Keep each
         # species' first catch (for the date) and latest catch (for the photo).
         caught: dict[str, dict] = {}
-        for c in catches:
-            entry = caught.setdefault(c["species_id"], {"count": 0, "first": c["caught_at"]})
+        for c in catches:  # oldest first
+            entry = caught.setdefault(c["species_id"], {"count": 0, "first": c["caught_at"], "region": ""})
             entry["count"] += 1
             entry["photo_id"] = c["id"]
+            # The card's border colour: the region of the first catch that
+            # HAS a region (a catch with no location doesn't decide it).
+            if not entry["region"] and c["region"]:
+                entry["region"] = c["region"]
 
         def in_region(sid, code):
             return (sid, code) in self.rarity
@@ -191,6 +195,7 @@ class Dex:
                 "catch_count": mine["count"] if mine else 0,
                 "first_caught": mine["first"] if mine else None,
                 "photo_id": mine["photo_id"] if mine else None,
+                "first_region": region_info(mine["region"]) if mine and mine["region"] else None,
             })
 
         # Counts for the region tabs respect the group filter, and counts for

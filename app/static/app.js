@@ -619,7 +619,8 @@ function renderDex(data, scope) {
   wireStrip("group-tabs", "group", (key) => { d.group = key === d.group ? null : key; loadDex(); });
 
   $("dex-grid").innerHTML = shown ? data.entries.map((e) => `
-    <button class="card${e.caught ? " caught" : ""}" data-tier="${esc(e.tier)}" data-species="${esc(e.species_id)}">
+    <button class="card${e.caught ? " caught" : ""}${e.first_region ? " framed" : ""}" data-tier="${esc(e.tier)}" data-species="${esc(e.species_id)}"
+      ${e.first_region ? `style="--rc:${esc(e.first_region.color)}" title="First caught in the ${esc(e.first_region.name)}"` : ""}>
       <span class="num"><span>${dexNumber(e.number)}</span><i>${TIER_LABEL[e.tier] || ""}</i></span>
       ${artHtml(e, { photoUrl: e.caught ? "/api/photos/" + e.photo_id : null, blank: true })}
       <span class="nm">${esc(e.common_name)}</span>

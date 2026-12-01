@@ -451,3 +451,8 @@ input:focus-visible { outline: none; border-bottom-width: 2.5px; border-bottom-c
 .firsts span { display: flex; flex-direction: column; }
 .firsts small { font-family: var(--type); font-size: 12.5px; color: var(--ink-soft); }
 .firsts .sw { width: 12px; height: 12px; border: 1px solid var(--ink); background: var(--c); flex: none; }
+
+/* Caught cards are framed in the colour of the region where you first caught
+   that species (the same colours as the map). Drawn with box-shadow so the
+   frame never changes the card's size or the grid's layout. */
+.card.framed .art { box-shadow: 0 0 0 3px var(--rc), 1px 2px 3px rgba(43, 38, 32, .18); }

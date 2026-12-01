@@ -765,3 +765,19 @@ def test_species_page_lists_first_logged_without_locations(map_config):
     assert theirs[0]["username"] == "pioneer" and theirs[0]["region"]["code"] == "30"
     # Only region, name and date: never where exactly, or the photo.
     assert set(theirs[0]) == {"region", "username", "date", "you"}
+
+
+# ---------- region-coloured card frames ----------
+
+def test_caught_card_is_framed_in_its_first_region(dex):
+    from app.dex import region_info
+    catches = [
+        {"id": 1, "species_id": "sp_0001", "caught_at": "2026-11-01", "region": ""},    # no location
+        {"id": 2, "species_id": "sp_0001", "caught_at": "2026-11-02", "region": "30"},  # first WITH a region
+        {"id": 3, "species_id": "sp_0001", "caught_at": "2026-11-03", "region": "24"},
+    ]
+    entries = {e["species_id"]: e for e in dex.view(catches)["entries"]}
+    assert entries["sp_0001"]["first_region"] == region_info("30")
+    assert entries["sp_0002"]["first_region"] is None  # not caught: no frame
+    only_unlocated = dex.view(catches[:1])["entries"]
+    assert next(e for e in only_unlocated if e["species_id"] == "sp_0001")["first_region"] is None
