@@ -1,17 +1,31 @@
-# TexDex-app
+# TexDex
 
 Photograph a wild animal in Texas, get an AI identification (BioCLIP 2) boosted by what lives in that region this month, and fill your Dex.
+
+**Live app:** https://texdex-732605669375.us-central1.run.app (open it on a phone; sign up with a **made-up** username and password). After a quiet spell the server is asleep, and the first visit takes about 3 minutes before photos can be identified.
 
 ## What the app does
 
 Styled as a naturalist's field journal. Four tabs along the bottom:
 
-1. **Catch** (camera icon). Opens the rear camera. Live photos only: there is no option to pick a photo from the camera roll. The app checks the photo is usable (not blurry, too dark, or too far away, and says why in plain words if it is), then shows the model's top 3 guesses. You confirm one and it is saved.
-2. **Dex** (book icon). Tabs for the 12 EPA Level III ecoregions plus Gulf waters, then a filter by animal group (birds, mammals, reptiles, amphibians, fish, sharks and rays). Each animal is a card: your photo if you have caught it, a faint sketch if not. With no filters it shows every species from No. 001.
-3. **Map**. Texas drawn by ecoregion with a pin for every photo that had a location. Tap a region to zoom in and list the photos taken there. The pin position is the phone's GPS reading at the moment the photo was taken. Protected species are only ever pinned to a rough 25 km area.
+1. **Catch** (camera icon). Opens the rear camera. Live photos only: there is no option to pick a photo from the camera roll. The app checks the photo is usable (not blurry, too dark, or too far away, and says why in plain words if it is), then shows the model's top 3 guesses. You confirm one and it is saved. The same photo can't be saved twice.
+2. **Dex** (book icon). Opens on "Likely near you this season" when the phone shares its location, or all of Texas when it doesn't. Pick any of the 12 EPA Level III ecoregions plus Gulf waters, and filter by animal group (birds, mammals, reptiles, amphibians, fish, sharks and rays). Each animal is a card: your photo if you have caught it, a faint sketch if not. Species pages show name, family, rarity by region and season, and a warning for venomous species.
+3. **Map**. Texas drawn by ecoregion with a pin for every catch that had a location, yours and other people's. Other people's pins show only what was seen and roughly where (rounded to about 1 km): no names, no photos. Protected species are only ever pinned to a rough 25 km area.
 4. **Profile**. Level, XP, stamps (badges), progress per animal group, latest entries.
 
-## Run it
+## How it is built
+
+| Part | What it is |
+|---|---|
+| Identification | BioCLIP 2 scores the photo against every species on our list; that score is combined with how often each species is reported in that ecoregion that month (the location boost). `data_engine/identify.py`, behind the agreed contract in `contract/`. |
+| Species list, rarity, month table | 1,356 Texas vertebrates built from GBIF sighting counts (`python -m data_engine.fetch_gbif_counts`, then `python -m data_engine.build_tables`). These files live in `data/` and are not in git (licensed data). Sources, filters and limitations: `docs/data-sources-log.md`. |
+| Regions and map | EPA Level III ecoregions and the U.S. Census Texas outline (`python -m data_engine.fetch_ecoregions`). |
+| Web app | Flask (`app/server.py`) with a plain HTML/CSS/JavaScript front end (`app/static/`). |
+| Accounts and storage | Supabase: Auth for accounts, Postgres with row-level security for profiles and catches, and a private bucket for photos (`app/supabase_store.py`, tables in `app/supabase/schema.sql`). Every query is made with the logged-in person's own token, so the database itself only returns their rows. Without Supabase keys the app falls back to a local SQLite file (`app/store.py`), which the tests use. |
+| Privacy | Protected species' locations are blurred to about 25 km **before** they are saved (`app/privacy.py`); the exact point is never written to the database. |
+| Hosting | Google Cloud Run (`app/deploy/`). The image has BioCLIP 2 and the species embeddings built in, runs as one process, and sleeps when nobody is using it. |
+
+## Run it on your computer
 
 ```bash
 python -m venv .venv
@@ -25,32 +39,35 @@ python -m pytest
 
 Open http://localhost:5000 and sign up with a **made-up** username and password.
 
-To try it on a phone, the page must be served over https (phone browsers only allow the camera on https or localhost). Deployment to a Hugging Face Space is not done yet.
+- **Species tables:** without Person A's GBIF tables in `data/processed/`, the app uses the 84-species demo set in `app/demo_data/` (real species, illustrative rarity).
+- **Supabase (optional):** copy `.env.example` to `.env` and fill in the keys. Set up the project once by running `app/supabase/schema.sql` in the Supabase SQL Editor, then `python -m app.supabase.seed`. In the Supabase dashboard, turn off "Confirm email".
+- **Deploy:** `python -m app.deploy.cloud_run` (needs the Google Cloud CLI, logged in to the project).
 
-## What is real and what is not (yet)
+## Known limitations
 
-| Part | Status |
-|---|---|
-| BioCLIP 2 identification + location boost | Real. Runs locally with `--bioclip`. |
-| Ecoregion shapes, Texas outline | Real (EPA, U.S. Census Bureau). Downloaded into `data/`, not in git. |
-| Species list, regions, rarity, month table | Real, once built: 1,356 Texas vertebrates from GBIF counts (`python -m data_engine.fetch_gbif_counts`, then `python -m data_engine.build_tables`). They live in `data/`, not in git. Without them the app falls back to the 84-species demo set in `app/demo_data/`. The protected flag is still a placeholder (IUCN status, not the TPWD list). |
-| Accounts and storage | Supabase (Auth, Postgres with row-level security, private photo bucket) when `SUPABASE_URL` and `SUPABASE_ANON_KEY` are set in `.env` (`app/supabase_store.py`). Set up once by running `app/supabase/schema.sql` in the SQL Editor, then `python -m app.supabase.seed`. Without the keys: a local SQLite file (`app/store.py`), which tests use. |
+- Rarity follows what people report and where they go (over 95% of GBIF records are birds), and uses the simple counting method only. Details are in `docs/data-sources-log.md`.
+- The protected flag comes from the IUCN Red List plus a short hand list, not the official Texas Parks & Wildlife list.
+- Identification runs on a CPU, so with many people photographing at once each ID takes a few seconds.
+- Free Supabase projects pause after 7 days with no activity; restore the project from the Supabase dashboard (no data is lost).
 
 ## Layout
 ```
 contract/     shared ID function contract + fake (both agree before changing)
-data_engine/  Person A: regions, rarity, month table, BioCLIP scoring, real identify()
-app/          Person B: server, catch flow, Dex, profile, privacy, static front end
-  server.py       web routes (Flask)
-  catch.py        photo -> check -> identify -> confirm -> save
-  photo_check.py  blurry / dark / too small checks and the plain-language messages
-  dex.py          species, regions, rarity lookups, collection computed from catches
-  game.py         XP, levels, badges (all computed from catches)
-  privacy.py      location blurring for protected species
-  store.py        SQLite tables
-  static/         the one-page front end (HTML, CSS, JavaScript)
+data_engine/  Person A: GBIF counts, regions, rarity, month table, BioCLIP scoring, real identify()
+app/          Person B: server, catch flow, Dex, profile, privacy, storage, front end
+  server.py          web routes (Flask)
+  catch.py           photo -> check -> identify -> confirm -> save
+  photo_check.py     blurry / dark / too small checks and the plain-language messages
+  dex.py             species, regions, rarity lookups, collection computed from catches
+  game.py            XP, levels, badges (all computed from catches)
+  privacy.py         location blurring for protected species
+  supabase_store.py  accounts, catches and photos in Supabase
+  store.py           the same functions on a local SQLite file (tests, offline)
+  supabase/          database schema with row-level security, and the seed script
+  deploy/            Google Cloud Run: Dockerfile and deploy script
+  static/            the one-page front end (HTML, CSS, JavaScript)
 mocks/        fake sample data in the agreed formats
 docs/         interface spec, per-person briefs, data-sources log
 tests/        contract tests + each half's tests
-data/         raw/licensed data, the database and saved photos (git-ignored)
+data/         raw/licensed data, the local database and saved photos (git-ignored)
 ```

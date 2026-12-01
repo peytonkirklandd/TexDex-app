@@ -43,7 +43,7 @@ NOT_WILD = {"Homo sapiens", "Felis catus", "Canis familiaris", "Bos taurus", "Eq
 CLASS_ORDER = ["Aves", "Mammalia", "Squamata", "Testudines", "Crocodylia", "Amphibia",
                "Actinopterygii", "Petromyzonti", "Elasmobranchii", "Holocephali"]
 
-# PLACEHOLDER for the protected flag until the TPWD list is loaded: globally
+# PLACEHOLDER for the protected flag (not the official TPWD list): globally
 # threatened on the IUCN Red List (Vulnerable, Endangered, Critically
 # Endangered), plus Texas species we know are state or federally listed.
 # Leaning towards "yes" is the safe mistake: it only blurs a map pin.

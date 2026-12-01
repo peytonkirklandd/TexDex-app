@@ -14,7 +14,7 @@ OUTSIDE_REGION, so marine fish, sharks, rays and seabirds still get rarity
 tiers and a location boost of their own.
 
 Why plain Python instead of geopandas: the "is this point inside this shape"
-test is about 10 lines, has no install headaches on the Hugging Face Space, and
+test is about 10 lines, has no install headaches on the server, and
 we can explain it line by line. If the full GBIF download turns out too slow,
 we can swap the inside of assign_regions() for geopandas without changing how
 it is called.

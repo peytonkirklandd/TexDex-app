@@ -78,8 +78,8 @@ def identify_with(
 ) -> IDResult:
     """identify() with every file and setting passed in explicitly.
 
-    Tests use this with small made-up files, and the accuracy report will use
-    it to compare weight=0 (no boost) against the boosted version.
+    Tests use this with small made-up files. weight=0 turns the location
+    boost off.
     """
     species_rows = list(_load_species(str(species_path)))
     species_ids = [row["species_id"] for row in species_rows]

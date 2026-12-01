@@ -52,7 +52,7 @@ def species_prompt(row: dict) -> str:
 
     Why scientific + common name: BioCLIP was trained on text in this style,
     and using both names gives it two chances to recognise the species.
-    This wording is a choice to check in the accuracy report.
+    This wording is our choice; it has not been compared with others.
     """
     return f"a photo of {row['scientific_name']} with common name {row['common_name']}."
 

@@ -16,8 +16,7 @@ The filter on every request (log changes in docs/data-sources-log.md):
   - inside the region's outline AND inside Texas (GBIF's own Texas boundary)
 
 Trade-off: with counts we cannot tell which sightings were made on the same
-visit, so only the "simple" rarity method can be built from this file. The
-effort-adjusted method still needs the full GBIF download.
+visit, so only the "simple" rarity method can be built from this file.
 
 Outputs (in data/raw/, never in git):
   gbif_counts.csv    region, month, species_key, sightings
