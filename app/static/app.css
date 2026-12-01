@@ -456,3 +456,19 @@ input:focus-visible { outline: none; border-bottom-width: 2.5px; border-bottom-c
    that species (the same colours as the map). Drawn with box-shadow so the
    frame never changes the card's size or the grid's layout. */
 .card.framed .art { box-shadow: 0 0 0 3px var(--rc), 1px 2px 3px rgba(43, 38, 32, .18); }
+
+/* Species comparison: two columns of facts, then one row per region with
+   both animals' seasons stacked (marked 1 and 2). */
+#cmp-search { width: 100%; box-sizing: border-box; margin: 4px 0 10px; }
+.cmp { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 8px; }
+.cmp-side { display: flex; flex-direction: column; gap: 4px; min-width: 0; position: relative; }
+.cmp-side strong { font-family: var(--hand); font-size: 22px; line-height: 1.05; overflow-wrap: anywhere; }
+.cmp-side em, .cmp-side small { font-size: 12.5px; color: var(--ink-soft); }
+.cmp-side small { font-family: var(--type); }
+.cmp-mark, .seasons b { font-family: var(--type); font-weight: 700; font-size: 12px; color: var(--rust); }
+.cmp-mark { position: absolute; top: 4px; left: 6px; z-index: 1; }
+.seasons b { width: 12px; align-self: center; }
+.cmp-region { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--pencil); font-size: 14px; }
+.cmp-region .sw { width: 10px; height: 10px; border: 1px solid var(--ink); background: var(--c); flex: none; }
+.cmp-region > span { flex: 1; min-width: 0; }
+.cmp-pair { display: flex; flex-direction: column; gap: 3px; }

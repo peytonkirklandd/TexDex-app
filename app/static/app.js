@@ -707,6 +707,80 @@ function wireNotes() {
   });
 }
 
+/* ---------- comparing two species ----------
+   Step 1 picks the second animal (search by name; with no search, the same
+   animal group, since look-alikes are what people want to compare).
+   Step 2 shows both side by side, using /api/compare. */
+
+async function openComparePicker(a) {
+  if (!state.allSpecies) {
+    const result = await api("/api/dex");  // no filters = every species
+    if (!result.ok) return;
+    state.allSpecies = result.data.entries;
+  }
+  openSheet(`
+    <h3 class="sheet-title">Compare with…</h3>
+    <p class="sheet-sub">Pick an animal to set beside the ${esc(a.common_name)}.</p>
+    <input id="cmp-search" type="search" placeholder="Search by name" autocomplete="off" aria-label="Search by name">
+    <div id="cmp-list"></div>
+    <div class="row"><button class="btn" id="cmp-back">Back</button></div>`);
+  const draw = () => {
+    const q = $("cmp-search").value.trim().toLowerCase();
+    const pool = state.allSpecies.filter((e) => e.species_id !== a.species_id);
+    const hits = q
+      ? pool.filter((e) => e.common_name.toLowerCase().includes(q) || e.scientific_name.toLowerCase().includes(q))
+      : pool.filter((e) => e.group === a.group);
+    // At most 40 rows: enough to scroll, few enough to draw instantly.
+    $("cmp-list").innerHTML = hits.slice(0, 40).map((e) => `
+      <button type="button" class="pick-row" data-species="${esc(e.species_id)}">
+        ${ink(e.icon)}<strong>${esc(e.common_name)}</strong>
+        <small>${dexNumber(e.number)} · ${esc(e.scientific_name)}</small></button>`).join("")
+      || '<p class="muted">No animal matches that name.</p>';
+    $("cmp-list").querySelectorAll(".pick-row").forEach((b) =>
+      b.addEventListener("click", () => openCompare(a.species_id, b.dataset.species)));
+  };
+  $("cmp-search").addEventListener("input", draw);
+  $("cmp-back").addEventListener("click", () => openSpecies(a.species_id));
+  draw();
+}
+
+async function openCompare(aId, bId) {
+  const result = await api(`/api/compare?a=${encodeURIComponent(aId)}&b=${encodeURIComponent(bId)}`);
+  if (!result.ok) return;
+  const { a, b, regions, shared_regions: shared } = result.data;
+  const side = (sp, mark) => `
+    <div class="cmp-side">
+      <span class="cmp-mark">${mark}</span>
+      ${artHtml(sp, { blank: true })}
+      <strong>${esc(sp.common_name)}</strong>
+      <em>${esc(sp.scientific_name)}</em>
+      ${tierHtml(sp.tier)}
+      <small>${esc(sp.group_label)} · ${esc(sp.family)}</small>
+      <small>${sp.catch_count ? `You've photographed it ${sp.catch_count}×` : "Not found yet"}</small>
+      <div>${flagsHtml(sp)}</div>
+    </div>`;
+  // Same letters and colours as the species page, so it reads the same way.
+  const cells = (seasons) => SEASONS.map(([key, , name]) => seasons[key]
+    ? `<i data-tier="${esc(seasons[key])}" role="img" aria-label="${name}: ${TIER_LABEL[seasons[key]]}">${TIER_SHORT[seasons[key]]}</i>`
+    : `<i role="img" aria-label="${name}: no records">–</i>`).join("");
+  const rows = regions.map((r) => `
+    <div class="cmp-region" style="--c:${esc(r.color)}"><i class="sw"></i><span>${esc(r.name)}</span>
+      <div class="cmp-pair"><div class="seasons"><b>1</b>${cells(r.a)}</div><div class="seasons"><b>2</b>${cells(r.b)}</div></div>
+    </div>`).join("");
+  openSheet(`
+    <h3 class="sheet-title">Side by side</h3>
+    <div class="cmp">${side(a, "1")}${side(b, "2")}</div>
+    <p class="note">${a.group === b.group ? "Same animal group. " : ""}${shared
+      ? `They share ${shared} region${shared > 1 ? "s" : ""}.` : "They don't share any region."}</p>
+    <p class="sec">Where and when</p>
+    <div class="where where-head" aria-hidden="true"><i class="sw"></i><span></span>
+      <div class="seasons"><b></b>${SEASONS.map(([key, short]) => `<i${key === state.season ? ' class="now"' : ""}>${short}</i>`).join("")}</div></div>
+    ${rows || '<p class="muted">No region records for either.</p>'}
+    <div class="row"><button class="btn" id="cmp-other">Pick another</button><button class="btn" id="cmp-close">Close</button></div>`);
+  $("cmp-close").addEventListener("click", closeSheet);
+  $("cmp-other").addEventListener("click", () => openComparePicker(a));
+}
+
 async function openSpecies(speciesId) {
   const result = await api("/api/species/" + encodeURIComponent(speciesId));
   if (!result.ok) return;
@@ -753,8 +827,9 @@ async function openSpecies(speciesId) {
     <p class="sec">Where and when it lives</p>
     ${where ? seasonKey + seasonHead + where : '<p class="muted">No region records yet.</p>'}
     ${rarityExplainHtml(sp)}
-    <div class="row"><button class="btn" id="sp-close">Close</button></div>`);
+    <div class="row"><button class="btn" id="sp-compare">Compare</button><button class="btn" id="sp-close">Close</button></div>`);
   $("sp-close").addEventListener("click", closeSheet);
+  $("sp-compare").addEventListener("click", () => openComparePicker(sp));
   wireNotes();
 }
 

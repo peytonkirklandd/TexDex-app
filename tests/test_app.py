@@ -781,3 +781,29 @@ def test_caught_card_is_framed_in_its_first_region(dex):
     assert entries["sp_0002"]["first_region"] is None  # not caught: no frame
     only_unlocated = dex.view(catches[:1])["entries"]
     assert next(e for e in only_unlocated if e["species_id"] == "sp_0001")["first_region"] is None
+
+
+# ---------- comparing two species ----------
+
+def test_compare_lines_up_both_species_by_region(dex):
+    result = dex.compare("sp_0001", "sp_0002")
+    a_regions = {r["code"] for r in dex.detail("sp_0001")["regions"]}
+    b_regions = {r["code"] for r in dex.detail("sp_0002")["regions"]}
+    # One row for every region where EITHER lives, none twice.
+    assert [r["code"] for r in result["regions"]] == [c for c in dex.regions if c in a_regions | b_regions]
+    assert result["shared_regions"] == len(a_regions & b_regions)
+    for row in result["regions"]:
+        if row["code"] not in b_regions:
+            assert all(t is None for t in row["b"].values())  # blank, not missing
+    assert "regions" not in result["a"]  # replaced by the combined rows
+    assert dex.compare("sp_0001", "no_such_species") is None
+
+
+def test_compare_api_counts_your_own_photos(client):
+    sign_up(client)
+    reveal = catch_one(client)
+    sid = reveal["species"]["species_id"]
+    other = "sp_0002" if sid != "sp_0002" else "sp_0003"
+    result = client.get(f"/api/compare?a={sid}&b={other}").get_json()
+    assert result["a"]["catch_count"] == 1 and result["b"]["catch_count"] == 0
+    assert client.get("/api/compare?a=sp_0001&b=nope").status_code == 404

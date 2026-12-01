@@ -250,6 +250,19 @@ def create_app(config: dict | None = None) -> Flask:
         detail["demo_data"] = config["demo_data"]
         return jsonify(detail)
 
+    @app.get("/api/compare")
+    @login_required
+    def compare():
+        """Two species side by side (?a=<species_id>&b=<species_id>)."""
+        result = dex.compare(request.args.get("a", ""), request.args.get("b", ""))
+        if result is None:
+            return jsonify(error="No such species."), 404
+        mine = store.catches_for_user(db, g.user_id)
+        for side in ("a", "b"):
+            sid = result[side]["species_id"]
+            result[side]["catch_count"] = sum(1 for c in mine if c["species_id"] == sid)
+        return jsonify(result)
+
     @app.get("/api/map")
     @login_required
     def texas_map():

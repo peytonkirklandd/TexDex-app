@@ -233,6 +233,23 @@ class Dex:
             "caught": sum(1 for sid in self.species if sid in caught),
         }
 
+    def compare(self, a_id: str, b_id: str) -> dict | None:
+        """Two species side by side: each one's facts, plus one row per
+        region where EITHER lives, with both species' tier for each season.
+        None if either species is unknown."""
+        a, b = self.detail(a_id), self.detail(b_id)
+        if a is None or b is None:
+            return None
+        # {region code: {season: tier}} for each, taken out of the details
+        # because the combined rows below replace them.
+        a_where = {r["code"]: r["seasons"] for r in a.pop("regions")}
+        b_where = {r["code"]: r["seasons"] for r in b.pop("regions")}
+        empty = {s: None for s in SEASONS}
+        rows = [{**region_info(code), "a": a_where.get(code, empty), "b": b_where.get(code, empty)}
+                for code in self.regions if code in a_where or code in b_where]
+        return {"a": a, "b": b, "regions": rows,
+                "shared_regions": sum(1 for code in a_where if code in b_where)}
+
     def detail(self, species_id: str) -> dict | None:
         """One species page: where it lives and how rare it is each season."""
         sp = self.species.get(species_id)
