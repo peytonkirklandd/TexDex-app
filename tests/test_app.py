@@ -578,3 +578,85 @@ def test_seed_script_will_not_touch_supabase_without_keys(config):
     config.update(supabase_url=None, supabase_key=None)
     with pytest.raises(SystemExit):
         seed_accounts.seed(config, use_supabase=True)
+
+
+# ---------- uploaded photos: camera-notes (EXIF) check ----------
+
+def camera_jpeg(taken=None, camera=("Apple", "iPhone 15"), gps=(30.2672, -97.7431)) -> bytes:
+    """A noise photo carrying the EXIF a phone writes. taken=None means now."""
+    from datetime import datetime
+    from PIL import TiffImagePlugin
+    exif = Image.Exif()
+    if camera:
+        exif[271], exif[272] = camera
+    exif.get_ifd(0x8769)[36867] = (taken or datetime.now()).strftime("%Y:%m:%d %H:%M:%S")
+    if gps:
+        def dms(value):
+            value = abs(value)
+            d = int(value); m = int((value - d) * 60); s = (value - d - m / 60) * 3600
+            return tuple(TiffImagePlugin.IFDRational(x) for x in (d, m, round(s, 4)))
+        lat, lon = gps
+        exif.get_ifd(0x8825).update({1: "N" if lat >= 0 else "S", 2: dms(lat),
+                                     3: "E" if lon >= 0 else "W", 4: dms(lon)})
+    buffer = io.BytesIO()
+    sharp_image().save(buffer, "JPEG", quality=92, exif=exif)
+    return buffer.getvalue()
+
+
+def upload(client, photo: bytes):
+    return client.post("/api/identify", content_type="multipart/form-data",
+                       data={"photo": (io.BytesIO(photo), "IMG_0001.jpg"), "source": "upload"})
+
+
+def test_camera_notes_are_read_from_an_upload():
+    meta = photo_check.read_upload_metadata(Image.open(io.BytesIO(camera_jpeg())))
+    assert meta["camera"] == "Apple iPhone 15" and meta["taken"] is not None
+    assert meta["latitude"] == pytest.approx(30.2672, abs=1e-4)
+    assert meta["longitude"] == pytest.approx(-97.7431, abs=1e-4)
+
+
+def test_upload_from_a_camera_this_week_is_accepted(client):
+    sign_up(client)
+    response = upload(client, camera_jpeg())
+    assert response.status_code == 200 and response.get_json()["ok"]
+
+
+def test_web_image_without_camera_notes_is_refused(client):
+    sign_up(client)
+    # A plain JPEG with no EXIF: what a picture saved from Google Images looks like.
+    response = upload(client, jpeg_bytes(sharp_image()))
+    assert response.status_code == 422
+    assert response.get_json()["error"]["code"] == "not_from_camera"
+    # A date but no camera name is refused too.
+    assert upload(client, camera_jpeg(camera=None)).get_json()["error"]["code"] == "not_from_camera"
+
+
+def test_old_upload_is_refused(client):
+    from datetime import datetime, timedelta
+    sign_up(client)
+    old = datetime.now() - timedelta(days=photo_check.UPLOAD_MAX_AGE_DAYS + 3)
+    assert upload(client, camera_jpeg(taken=old)).get_json()["error"]["code"] == "too_old"
+    future = datetime.now() + timedelta(days=5)
+    assert upload(client, camera_jpeg(taken=future)).get_json()["error"]["code"] == "too_old"
+
+
+def test_upload_location_comes_from_the_photo_not_the_phone(config, dex, monkeypatch):
+    store.init_db(config["db_path"])
+    user = store.create_user(config["db_path"], "uploader", "not-a-real-password", "Up")
+    flow = CatchFlow(config, dex)
+    # The phone says El Paso, the photo says Austin: the photo wins.
+    flow.start_identify(user, camera_jpeg(gps=AUSTIN), 31.76, -106.48, source="upload")
+    with store.connect(config["db_path"]) as conn:
+        row = conn.execute("SELECT latitude, longitude FROM pending").fetchone()
+    assert row["latitude"] == pytest.approx(AUSTIN[0], abs=1e-4)
+    # No GPS in the file: no location at all, rather than the phone's.
+    flow.start_identify(user, camera_jpeg(gps=None), 31.76, -106.48, source="upload")
+    with store.connect(config["db_path"]) as conn:
+        row = conn.execute("SELECT latitude, longitude FROM pending").fetchone()
+    assert row["latitude"] is None and row["longitude"] is None
+
+
+def test_live_camera_photos_need_no_camera_notes(client):
+    # The canvas copy our page sends has no EXIF; that must still work.
+    sign_up(client)
+    assert send_photo(client).get_json()["ok"]

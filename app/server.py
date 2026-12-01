@@ -301,9 +301,13 @@ def create_app(config: dict | None = None) -> Flask:
         photo = request.files.get("photo")
         if photo is None:
             return jsonify(error="No photo was sent."), 400
+        # "upload" only comes from the camera-failed screen; anything else
+        # is treated as a live camera photo.
+        source = "upload" if request.form.get("source") == "upload" else "camera"
         result = flow.start_identify(
             g.user_id, photo.read(),
-            _float_or_none(request.form.get("lat")), _float_or_none(request.form.get("lon")))
+            _float_or_none(request.form.get("lat")), _float_or_none(request.form.get("lon")),
+            source=source)
         # 422 = "we understood the request but can't use this photo"
         return jsonify(result), (200 if result["ok"] else 422)
 

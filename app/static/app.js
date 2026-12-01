@@ -212,8 +212,9 @@ function switchTab(name) {
 document.querySelectorAll("#tabbar button").forEach((b) => b.addEventListener("click", () => switchTab(b.dataset.tab)));
 
 /* ---------- tab 1: camera ----------
-   Live photos only. There is deliberately no "choose from camera roll"
-   button and no file input: a journal entry is something you saw just now. */
+   Live photos first. Uploading a file is only offered on the "camera isn't
+   available" screen, and the server only accepts an upload that carries a
+   camera's own notes (EXIF) dated this week (see app/photo_check.py). */
 
 async function startCamera() {
   watchLocation();
@@ -251,6 +252,13 @@ function cameraFallback(message) {
   ["reticle", "cam-hint", "shutter", "btn-zoom"].forEach((id) => $(id).classList.add("hidden"));
 }
 $("cam-retry").addEventListener("click", startCamera);
+// The file goes up exactly as picked (no canvas copy), because a canvas copy
+// would throw away the camera notes the server checks.
+$("upload-input").addEventListener("change", (event) => {
+  const file = event.target.files[0];
+  event.target.value = "";  // so picking the same file again still fires "change"
+  if (file) sendPhoto(file, "upload");
+});
 
 // Zoom button: only shown when the phone's camera reports that it can zoom.
 function setupZoom() {
@@ -306,7 +314,7 @@ $("shutter").addEventListener("click", () => {
 const SCAN_NOTES = ["comparing against Texas species…", "checking what lives here this month…",
   "looking at shape, pattern and colour…", "weighing the three best matches…"];
 
-async function sendPhoto(blob) {
+async function sendPhoto(blob, source = "camera") {
   if (state.busy) return;
   state.busy = true;
   if (state.lastPhotoUrl) URL.revokeObjectURL(state.lastPhotoUrl);
@@ -326,7 +334,10 @@ async function sendPhoto(blob) {
 
   const form = new FormData();
   form.append("photo", blob, "photo.jpg");
-  if (state.coords) { form.append("lat", state.coords.lat); form.append("lon", state.coords.lon); }
+  form.append("source", source);
+  // An upload's location comes from the photo itself (where it was taken),
+  // so the phone's current position is only sent with live photos.
+  if (state.coords && source === "camera") { form.append("lat", state.coords.lat); form.append("lon", state.coords.lon); }
   let result;
   try {
     result = await api("/api/identify", { method: "POST", body: form });

@@ -16,7 +16,7 @@ from __future__ import annotations
 import hashlib
 import io
 import secrets
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
 from PIL import Image, ImageOps, UnidentifiedImageError
@@ -76,10 +76,26 @@ class CatchFlow:
 
     # ---------- step 1 ----------
 
-    def start_identify(self, user_id: int, photo_bytes: bytes, latitude, longitude) -> dict:
-        """Returns {"ok": True, pending_id, guesses, region} or {"ok": False, "error": {...}}."""
+    def start_identify(self, user_id: int, photo_bytes: bytes, latitude, longitude,
+                       source: str = "camera") -> dict:
+        """Returns {"ok": True, pending_id, guesses, region} or {"ok": False, "error": {...}}.
+
+        source: "camera" for a live photo taken by our page, "upload" for a
+        file picked from the device (only offered when the camera won't open).
+        """
         try:
             image = Image.open(io.BytesIO(photo_bytes))
+            if source == "upload":
+                # Read the camera notes BEFORE anything else touches the
+                # image (convert() below throws them away).
+                meta = photo_check.read_upload_metadata(image)
+                problem = photo_check.check_upload(meta, datetime.now())
+                if problem:
+                    return {"ok": False, "error": problem}
+                # Where the PHOTO was taken, not where the phone is now: an
+                # upload may be from earlier in the week, somewhere else.
+                # No location in the file = no map pin and no location boost.
+                latitude, longitude = meta["latitude"], meta["longitude"]
             # Phones store "which way up" as a note in the file instead of
             # rotating the pixels. Apply it so the model sees it upright.
             image = ImageOps.exif_transpose(image).convert("RGB")

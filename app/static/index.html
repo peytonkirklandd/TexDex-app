@@ -56,8 +56,12 @@
       <div id="cam-fallback" class="hidden">
         <h2>The camera isn't available</h2>
         <p id="cam-fallback-text"></p>
-        <p class="hand">Entries can only be made from a photo taken live, here in the field.</p>
-        <button class="btn" id="cam-retry">Try the camera again</button>
+        <p class="hand">You can upload a photo you took this week instead. It has to be the original from your phone or camera, not a download or screenshot.</p>
+        <div class="row">
+          <button class="btn" id="cam-retry">Try the camera again</button>
+          <label class="btn primary" for="upload-input">Upload a photo</label>
+        </div>
+        <input type="file" id="upload-input" accept="image/*" class="hidden">
       </div>
       <div class="cam-shade top"></div>
       <div class="cam-shade bottom"></div>
