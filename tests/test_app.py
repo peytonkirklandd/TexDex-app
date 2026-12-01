@@ -1063,3 +1063,23 @@ def test_seasonal_badges(dex):
     every_season = catches_on("2026-01-05T18:00:00+00:00", "2026-04-05T18:00:00+00:00",
                               "2026-07-05T18:00:00+00:00", "2026-10-05T18:00:00+00:00")
     assert "all_seasons" in {b["key"] for b in game.badges(every_season, dex) if b["earned"]}
+
+
+# ---------- still to find near you ----------
+
+def test_still_to_find_is_commonest_uncaught_here_this_season(dex):
+    from app.dex import TIER_ORDER
+    everything = dex.still_to_find([], "30", "spring", limit=100)
+    assert everything and all("spring" in dex.rarity[(e["species_id"], "30")] for e in everything)
+    tiers = [TIER_ORDER.index(e["tier"]) for e in everything]
+    assert tiers == sorted(tiers)  # most common first
+    first = everything[0]["species_id"]
+    caught = [{"id": 1, "species_id": first, "caught_at": "2026-04-01", "region": "30"}]
+    assert first not in {e["species_id"] for e in dex.still_to_find(caught, "30", "spring")}
+    assert len(dex.still_to_find([], "30", "spring")) == 5
+
+
+def test_still_to_find_api(client):
+    sign_up(client)
+    assert len(client.get("/api/still-to-find?region=30").get_json()["species"]) <= 5
+    assert client.get("/api/still-to-find?region=nowhere").status_code == 400

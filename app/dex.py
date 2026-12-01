@@ -259,6 +259,14 @@ class Dex:
             "caught": sum(1 for sid in self.species if sid in caught),
         }
 
+    def still_to_find(self, catches: list[dict], region: str, season: str, limit: int = 5) -> list[dict]:
+        """The commonest species recorded in this region this season that
+        the user hasn't caught yet: the ones they're most likely to find
+        next. Reuses the Dex's "near you this season" list, which is
+        already sorted most common first."""
+        entries = self.view(catches, region=region, season=season)["entries"]
+        return [e for e in entries if not e["caught"]][:limit]
+
     def compare(self, a_id: str, b_id: str) -> dict | None:
         """Two species side by side: each one's facts, plus one row per
         region where EITHER lives, with both species' tier for each season.

@@ -594,6 +594,7 @@ async function loadDex() {
   const [dex, status, bounties] = await Promise.all([api("/api/dex?" + query), api("/api/status"), api("/api/bounties")]);
   if (!dex.ok) return;
   if (bounties.ok) renderBounties(bounties.data);
+  loadStillToFind();
   if (dex.data.season) state.season = dex.data.season;
   $("demo-note").classList.toggle("hidden", !status.data.demo_data);
   renderDex(dex.data, scope);
@@ -614,6 +615,23 @@ function renderBounties(data) {
         <span class="bonus">${b.claimed ? "Claimed ✓" : `+${b.bonus_xp} XP`}</span>
       </button>`).join("")}</div>`;
   box.querySelectorAll(".bounty").forEach((el) => el.addEventListener("click", () => openSpecies(el.dataset.species)));
+}
+
+// "Still to find near you": only when we know which region you're in.
+async function loadStillToFind() {
+  const box = $("to-find");
+  if (!state.here) { box.classList.add("hidden"); return; }
+  const result = await api("/api/still-to-find?region=" + encodeURIComponent(state.here.code));
+  if (!result.ok || !result.data.species.length) { box.classList.add("hidden"); return; }
+  const d = result.data;
+  box.classList.remove("hidden");
+  box.innerHTML = `
+    <p class="sec">Still to find near you <small>commonest in the ${esc(d.region.name)} this ${esc(d.season)}</small></p>
+    <div class="find-row">${d.species.map((sp) => `
+      <button type="button" class="find" data-species="${esc(sp.species_id)}">
+        ${artHtml(sp)}<span class="nm">${esc(sp.common_name)}</span>${tierHtml(sp.tier)}
+      </button>`).join("")}</div>`;
+  box.querySelectorAll(".find").forEach((el) => el.addEventListener("click", () => openSpecies(el.dataset.species)));
 }
 
 function renderDex(data, scope) {

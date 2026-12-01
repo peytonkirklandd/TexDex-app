@@ -296,6 +296,17 @@ def create_app(config: dict | None = None) -> Flask:
         detail["demo_data"] = config["demo_data"]
         return jsonify(detail)
 
+    @app.get("/api/still-to-find")
+    @login_required
+    def still_to_find():
+        """?region=<code>: the commonest species there this season you haven't found."""
+        region = request.args.get("region", "")
+        if region not in dex.regions:
+            return jsonify(error="Unknown region."), 400
+        season = season_of(date.today())
+        return jsonify(region=region_info(region), season=season,
+                       species=dex.still_to_find(store.catches_for_user(db, g.user_id), region, season))
+
     @app.get("/api/bounties")
     @login_required
     def bounties():
