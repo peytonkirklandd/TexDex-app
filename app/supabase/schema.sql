@@ -19,7 +19,11 @@ create table profiles (
     username     text not null unique,
     display_name text not null,
     avatar       text not null default '🤠',
-    created_at   timestamptz not null default now()
+    created_at   timestamptz not null default now(),
+    is_public    boolean not null default false,   -- true = shown on leaderboards
+    -- A 128 px JPEG as a data: URL ('' = none). Small enough to keep in the
+    -- row, which avoids a second storage bucket with its own rules.
+    profile_photo text not null default '' check (length(profile_photo) <= 40000)
 );
 
 -- Reference data from Person A's CSVs (docs/interface.md). Read-only for users.
@@ -125,6 +129,19 @@ create view first_logged with (security_invoker = false) as
     order by c.species_id, c.region, c.caught_at, c.id;
 revoke all on first_logged from anon, public;
 grant select on first_logged to authenticated;
+
+-- Leaderboards: the catches of PUBLIC profiles only. Runs with the owner's
+-- rights so it can see past the "own catches" and "own profile" rules, but
+-- only hands out who (username, name, seal, picture) and what (species,
+-- region, tier, XP): no dates, locations, photos or notes. A private
+-- profile's catches never appear here at all.
+create view leaderboard_catches with (security_invoker = false) as
+    select p.username, p.display_name, p.avatar, p.profile_photo,
+           c.species_id, c.region, c.tier, c.xp
+    from catches c join profiles p on p.id = c.user_id
+    where p.is_public;
+revoke all on leaderboard_catches from anon, public;
+grant select on leaderboard_catches to authenticated;
 
 -- Photos live in a private Storage bucket, one folder per user
 -- ("<user id>/<random>.jpg"). You can upload to and read only your own folder.

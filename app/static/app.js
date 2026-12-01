@@ -986,13 +986,14 @@ function renderProfile(p, status) {
   const percent = Math.round(100 * lvl.xp_into_level / lvl.xp_for_level);
   $("profile-body").innerHTML = `
     <div class="owner">
-      <div class="seal">${ink(p.user.avatar)}</div>
+      <div class="seal">${sealHtml(p.user)}</div>
       <div>
         <small>This journal belongs to</small>
         <h2>${esc(p.user.display_name)}</h2>
         <p>@${esc(p.user.username)} · since ${shortDate(p.user.created_at)}</p>
       </div>
     </div>
+    <button type="button" class="btn big" id="open-boards">Leaderboards${p.user.is_public ? "" : " · you're private"}</button>
     <div class="rank">
       <div class="line"><span>Level ${lvl.level}</span><b>${esc(lvl.title)}</b></div>
       <div class="meter"><i style="width:${percent}%"></i></div>
@@ -1020,32 +1021,114 @@ function renderProfile(p, status) {
     <div class="foot">
       <p class="foot-note">${status.fake_id ? "Demo mode: the guesses are random, not a real identification." : "Identification: BioCLIP 2, boosted by what lives in your region this month."}
         ${status.demo_data ? " Regions and rarity are illustrative until the real sighting data is in." : ""}</p>
-      <div class="row" style="margin-top:0"><button class="btn" id="edit-profile">Edit name and seal</button><button class="btn danger" id="logout">Log out</button></div>
+      <div class="row" style="margin-top:0"><button class="btn" id="edit-profile">Edit profile</button><button class="btn danger" id="logout">Log out</button></div>
     </div>`;
   $("profile-body").querySelectorAll(".badge").forEach((b) => b.addEventListener("click", () => toast(b.dataset.hint)));
   $("logout").addEventListener("click", async () => { await api("/api/logout", { method: "POST" }); showAuth(); });
   $("edit-profile").addEventListener("click", () => editProfile(p));
+  $("open-boards").addEventListener("click", () => openLeaderboard());
+}
+
+// A profile's picture if it has one, otherwise its seal (emoji stamp).
+// The picture is a small data: URL made by the server (app/profile_photo.py).
+function sealHtml(person) {
+  return person.profile_photo
+    ? `<img class="face" src="${esc(person.profile_photo)}" alt="">`
+    : ink(person.avatar);
 }
 
 function editProfile(p) {
   let avatar = p.user.avatar;
   openSheet(`
-    <h3 class="sheet-title">Name and seal</h3>
+    <h3 class="sheet-title">Edit profile</h3>
     <p class="sheet-sub">How the inside cover of your journal reads.</p>
     <label>This journal belongs to<input id="edit-name" maxlength="30" value="${esc(p.user.display_name)}"></label>
-    <p class="sec">Seal</p>
+    <p class="sec">Picture</p>
+    <div class="photo-edit">
+      <div class="seal small" id="edit-face">${sealHtml(p.user)}</div>
+      <div class="photo-buttons">
+        <label class="btn" for="face-input">${p.user.profile_photo ? "Change picture" : "Add a picture"}</label>
+        <input type="file" id="face-input" accept="image/*" class="hidden">
+        ${p.user.profile_photo ? '<button type="button" class="btn plain" id="face-remove">Remove picture</button>' : ""}
+      </div>
+    </div>
+    <p class="auth-note">Shrunk to a small square. Hidden details in the file, like where it was taken, are removed.</p>
+    <p class="sec">Seal <small>shown when there's no picture</small></p>
     <div class="avatars">${p.avatars.map((a) => `<button class="${a === avatar ? "on" : ""}" data-avatar="${esc(a)}">${ink(a)}</button>`).join("")}</div>
+    <p class="sec">Leaderboards</p>
+    <label class="check"><input type="checkbox" id="edit-public"${p.user.is_public ? " checked" : ""}>
+      <span>Show me on leaderboards<small>Others will see your name, picture, XP, species count and rarest find, overall and per region. Never your photos, notes or locations.</small></span></label>
     <div class="row"><button class="btn primary" id="edit-save">Save</button></div>`);
+  // A new picture is saved as soon as it's picked (the server shrinks it),
+  // then the sheet reopens so the buttons match.
+  $("face-input").addEventListener("change", async (event) => {
+    const file = event.target.files[0];
+    if (!file) return;
+    const form = new FormData();
+    form.append("photo", file);
+    const result = await api("/api/profile/photo", { method: "POST", body: form });
+    if (!result.ok) return toast(errorText(result.data.error, "Couldn't use that picture."));
+    editProfile(result.data);
+    loadProfile();
+  });
+  if ($("face-remove")) $("face-remove").addEventListener("click", async () => {
+    const result = await api("/api/profile/photo", { method: "DELETE" });
+    if (result.ok) { editProfile(result.data); loadProfile(); }
+  });
   $("sheet").querySelectorAll(".avatars button").forEach((b) => b.addEventListener("click", () => {
     avatar = b.dataset.avatar;
     $("sheet").querySelectorAll(".avatars button").forEach((x) => x.classList.toggle("on", x === b));
   }));
   $("edit-save").addEventListener("click", async () => {
-    const result = await api("/api/profile", { json: { display_name: $("edit-name").value, avatar } });
+    const result = await api("/api/profile", { json: { display_name: $("edit-name").value, avatar,
+      is_public: $("edit-public").checked } });
     if (!result.ok) return toast(errorText(result.data.error, "Couldn't save."));
     closeSheet();
     loadProfile();
   });
+}
+
+/* ---------- leaderboards ----------
+   Overall or one region, ranked by XP, species or rarest find. Only public
+   profiles are listed; the server never sends private ones. */
+
+const SORT_LABEL = { xp: "XP", species: "Species", rarest: "Rarest find" };
+
+async function openLeaderboard(region = null, sort = "xp") {
+  const query = new URLSearchParams({ sort });
+  if (region) query.set("region", region);
+  const result = await api("/api/leaderboard?" + query);
+  if (!result.ok) return;
+  const b = result.data;
+  const value = (e) => sort === "species" ? `${e.species} species`
+    : sort === "rarest" ? (e.rarest ? `${esc(e.rarest.common_name)} · ${TIER_LABEL[e.rarest.tier]}` : "–")
+    : `${e.xp} XP`;
+  const row = (e) => `
+    <li class="lb-row${e.you ? " you" : ""}">
+      <span class="lb-rank">${e.rank}</span>
+      <span class="seal tiny">${sealHtml(e)}</span>
+      <span class="lb-who"><strong>${esc(e.display_name)}${e.you ? " (you)" : ""}</strong><small>@${esc(e.username)}</small></span>
+      <span class="lb-val">${value(e)}</span>
+    </li>`;
+  const mineBelow = b.mine && b.mine.rank > b.entries.length;
+  openSheet(`
+    <h3 class="sheet-title">Leaderboard</h3>
+    <label class="lb-where">Where
+      <select id="lb-region">
+        <option value="">All of Texas</option>
+        ${b.regions.map((r) => `<option value="${esc(r.code)}"${b.region && b.region.code === r.code ? " selected" : ""}>${esc(r.name)}</option>`).join("")}
+      </select></label>
+    <div class="strip lb-sorts">${Object.entries(SORT_LABEL).map(([key, label]) =>
+      `<button type="button" class="tab${key === sort ? " on" : ""}" data-sort="${key}">${label}</button>`).join("")}</div>
+    ${b.region ? `<p class="sheet-sub">Only catches made in the ${esc(b.region.name)} count here.</p>` : ""}
+    ${b.you_are_public ? "" : '<p class="note tip">You\'re private, so you\'re not listed. Turn on "Show me on leaderboards" in Edit profile to join.</p>'}
+    ${b.entries.length ? `<ol class="lb">${b.entries.map(row).join("")}</ol>` : '<p class="muted">Nobody public has logged anything here yet.</p>'}
+    ${mineBelow ? `<p class="sec">Your place</p><ol class="lb">${row(b.mine)}</ol>` : ""}
+    <div class="row"><button class="btn" id="lb-close">Close</button></div>`);
+  $("lb-close").addEventListener("click", closeSheet);
+  $("lb-region").addEventListener("change", (event) => openLeaderboard(event.target.value || null, sort));
+  $("sheet").querySelectorAll(".lb-sorts .tab").forEach((t) =>
+    t.addEventListener("click", () => openLeaderboard(region, t.dataset.sort)));
 }
 
 /* ---------- start ---------- */

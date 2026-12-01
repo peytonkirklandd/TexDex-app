@@ -27,7 +27,9 @@ CREATE TABLE IF NOT EXISTS users (
     avatar        TEXT NOT NULL DEFAULT '🤠',
     password_hash TEXT NOT NULL,
     salt          TEXT NOT NULL,
-    created_at    TEXT NOT NULL
+    created_at    TEXT NOT NULL,
+    is_public     INTEGER NOT NULL DEFAULT 0,   -- 1 = shown on leaderboards
+    profile_photo TEXT NOT NULL DEFAULT ''      -- small JPEG as a data: URL, '' = none
 );
 CREATE TABLE IF NOT EXISTS sessions (
     token      TEXT PRIMARY KEY,
@@ -83,11 +85,16 @@ def connect(db_path):
 def init_db(db_path) -> None:
     with connect(db_path) as conn:
         conn.executescript(SCHEMA)
-        # Databases made before personal notes existed don't have the column.
-        # CREATE TABLE IF NOT EXISTS won't add it, so add it here.
-        columns = {row["name"] for row in conn.execute("PRAGMA table_info(catches)")}
-        if "notes" not in columns:
-            conn.execute("ALTER TABLE catches ADD COLUMN notes TEXT NOT NULL DEFAULT ''")
+        # Databases made before these columns existed don't have them, and
+        # CREATE TABLE IF NOT EXISTS won't add them, so add them here.
+        _add_column(conn, "catches", "notes", "TEXT NOT NULL DEFAULT ''")
+        _add_column(conn, "users", "is_public", "INTEGER NOT NULL DEFAULT 0")
+        _add_column(conn, "users", "profile_photo", "TEXT NOT NULL DEFAULT ''")
+
+
+def _add_column(conn, table: str, column: str, definition: str) -> None:
+    if column not in {row["name"] for row in conn.execute(f"PRAGMA table_info({table})")}:
+        conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
 
 
 # ---------- accounts ----------
@@ -132,16 +139,21 @@ def check_login(db_path, username: str, password: str) -> int | None:
 def get_user(db_path, user_id: int) -> dict | None:
     with connect(db_path) as conn:
         row = conn.execute(
-            "SELECT id, username, display_name, avatar, created_at FROM users WHERE id = ?",
-            (user_id,),
+            "SELECT id, username, display_name, avatar, created_at, is_public, profile_photo "
+            "FROM users WHERE id = ?", (user_id,),
         ).fetchone()
-    return dict(row) if row else None
+    if row is None:
+        return None
+    user = dict(row)
+    user["is_public"] = bool(user["is_public"])  # SQLite has no true/false, only 1/0
+    return user
 
 
-def update_profile(db_path, user_id: int, display_name: str, avatar: str) -> None:
+def update_profile(db_path, user_id: int, display_name: str, avatar: str,
+                   is_public: bool, profile_photo: str) -> None:
     with connect(db_path) as conn:
-        conn.execute("UPDATE users SET display_name = ?, avatar = ? WHERE id = ?",
-                     (display_name, avatar, user_id))
+        conn.execute("UPDATE users SET display_name = ?, avatar = ?, is_public = ?, profile_photo = ? "
+                     "WHERE id = ?", (display_name, avatar, int(is_public), profile_photo, user_id))
 
 
 # ---------- log-in sessions ----------
@@ -301,6 +313,18 @@ def first_logged(db_path, species_id: str) -> list[dict]:
     for row in rows:  # oldest first, so the first row seen per region wins
         first.setdefault(row["region"], dict(row))
     return list(first.values())
+
+
+def public_catches(db_path) -> list[dict]:
+    """Every catch by a PUBLIC profile, for the leaderboards: who (username,
+    name, seal, picture) and what (species, region, tier, XP). No dates,
+    locations, photos or notes. Private profiles are left out entirely."""
+    with connect(db_path) as conn:
+        rows = conn.execute(
+            "SELECT u.username, u.display_name, u.avatar, u.profile_photo, "
+            "c.species_id, c.region, c.tier, c.xp FROM catches c JOIN users u ON u.id = c.user_id "
+            "WHERE u.is_public = 1").fetchall()
+    return [dict(r) for r in rows]
 
 
 def all_catch_points(db_path) -> list[dict]:

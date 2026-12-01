@@ -149,14 +149,16 @@ def log_out(db: SupabaseDB, cookies) -> None:
 
 def get_user(db: SupabaseDB, user_id: str) -> dict | None:
     rows = _rows(db, "profiles", {"id": f"eq.{user_id}",
-                                  "select": "id,username,display_name,avatar,created_at"})
+                                  "select": "id,username,display_name,avatar,created_at,is_public,profile_photo"})
     return rows[0] if rows else None
 
 
-def update_profile(db: SupabaseDB, user_id: str, display_name: str, avatar: str) -> None:
+def update_profile(db: SupabaseDB, user_id: str, display_name: str, avatar: str,
+                   is_public: bool, profile_photo: str) -> None:
     _check(requests.patch(f"{db.url}/rest/v1/profiles", params={"id": f"eq.{user_id}"},
                           headers=_headers(db, _user_token()), timeout=TIMEOUT,
-                          json={"display_name": display_name, "avatar": avatar}))
+                          json={"display_name": display_name, "avatar": avatar,
+                                "is_public": is_public, "profile_photo": profile_photo}))
 
 
 # ---------- pending IDs ----------
@@ -252,6 +254,14 @@ def first_logged(db: SupabaseDB, species_id: str) -> list[dict]:
     only hands out region, username and date."""
     return _rows(db, "first_logged", {"species_id": f"eq.{species_id}",
                                       "select": "region,username,caught_at"})
+
+
+def public_catches(db: SupabaseDB) -> list[dict]:
+    """Every catch by a PUBLIC profile, from the leaderboard_catches view
+    (schema.sql). The view only has who and what: no dates, locations,
+    photos or notes, and private profiles are left out by the database."""
+    return _rows(db, "leaderboard_catches", {
+        "select": "username,display_name,avatar,profile_photo,species_id,region,tier,xp"})
 
 
 def all_catch_points(db: SupabaseDB) -> list[dict]:

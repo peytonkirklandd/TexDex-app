@@ -862,3 +862,102 @@ def test_bounties_api_shows_claimed(client):
     data = client.get("/api/bounties").get_json()
     assert len(data["bounties"]) == 3 and not any(b["claimed"] for b in data["bounties"])
     assert all({"species_id", "common_name", "tier", "bonus_xp"} <= set(b) for b in data["bounties"])
+
+
+# ---------- profile pictures ----------
+
+def test_profile_picture_is_small_square_and_has_no_hidden_details():
+    import base64
+    from app.profile_photo import SIZE, make_profile_photo
+    data_url = make_profile_photo(camera_jpeg())  # a phone photo WITH GPS in it
+    assert data_url.startswith("data:image/jpeg;base64,")
+    picture = Image.open(io.BytesIO(base64.b64decode(data_url.split(",", 1)[1])))
+    assert picture.size == (SIZE, SIZE)
+    meta = photo_check.read_upload_metadata(picture)
+    assert meta["latitude"] is None and meta["camera"] == ""  # GPS and camera notes are gone
+
+
+def test_profile_picture_upload_and_remove(client):
+    sign_up(client)
+    sent = client.post("/api/profile/photo", content_type="multipart/form-data",
+                       data={"photo": (io.BytesIO(jpeg_bytes(sharp_image())), "me.jpg")})
+    assert sent.status_code == 200 and sent.get_json()["user"]["profile_photo"].startswith("data:image/jpeg")
+    bad = client.post("/api/profile/photo", content_type="multipart/form-data",
+                      data={"photo": (io.BytesIO(b"not a picture"), "me.jpg")})
+    assert bad.status_code == 422
+    assert client.delete("/api/profile/photo").get_json()["user"]["profile_photo"] == ""
+
+
+# ---------- public profiles and leaderboards ----------
+
+def test_profiles_start_private_and_can_be_made_public(client):
+    sign_up(client)
+    assert client.get("/api/profile").get_json()["user"]["is_public"] is False
+    made_public = client.post("/api/profile", json={"is_public": True}).get_json()
+    assert made_public["user"]["is_public"] is True
+    # Editing the name alone leaves the setting alone.
+    assert client.post("/api/profile", json={"display_name": "New Name"}).get_json()["user"]["is_public"] is True
+    # Only a real true counts.
+    assert client.post("/api/profile", json={"is_public": "yes"}).get_json()["user"]["is_public"] is False
+
+
+def board_rows():
+    """Made-up leaderboard rows (what store.public_catches returns)."""
+    def row(user, species, region, tier, xp):
+        return {"username": user, "display_name": user.title(), "avatar": "🤠", "profile_photo": "",
+                "species_id": species, "region": region, "tier": tier, "xp": xp}
+    return [
+        row("ann", "sp_0001", "30", "common", 40), row("ann", "sp_0007", "30", "common", 40),
+        row("ann", "sp_0003", "24", "common", 40),
+        row("bo", "sp_0006", "24", "very_rare", 600),
+        row("cy", "sp_0001", "30", "common", 40), row("cy", "sp_0002", "30", "uncommon", 100),
+        row("cy", "sp_0004", "30", "rare", 250), row("cy", "sp_0005", "", "common", 40),
+    ]
+
+
+def test_leaderboard_overall_rankings(dex):
+    from app import leaderboard
+
+    def names(board):
+        return [e["username"] for e in board["entries"]]
+    assert names(leaderboard.build(board_rows(), dex, sort="xp")) == ["bo", "cy", "ann"]       # 600, 430, 120
+    assert names(leaderboard.build(board_rows(), dex, sort="species")) == ["cy", "ann", "bo"]  # 4, 3, 1
+    rarest = leaderboard.build(board_rows(), dex, sort="rarest")
+    assert names(rarest) == ["bo", "cy", "ann"]
+    assert rarest["entries"][0]["rarest"]["tier"] == "very_rare"
+    assert leaderboard.build(board_rows(), dex, sort="nonsense")["entries"][0]["username"] == "bo"  # falls back to xp
+
+
+def test_region_leaderboard_counts_only_that_region(dex):
+    from app import leaderboard
+    board = leaderboard.build(board_rows(), dex, region="30", sort="xp", me="ann")
+    # bo has nothing in region 30; cy's catch with no region doesn't count.
+    assert [(e["username"], e["xp"], e["species"]) for e in board["entries"]] == [("cy", 390, 3), ("ann", 80, 2)]
+    assert board["mine"]["username"] == "ann" and board["mine"]["you"] is True
+
+
+def test_private_profiles_never_reach_the_leaderboard(config):
+    public, private = create_app(config).test_client(), create_app(config).test_client()
+    sign_up(public, "show_me")
+    sign_up(private, "hide_me")
+    public.post("/api/profile", json={"is_public": True})
+    catch_one(public)
+    catch_one(private)
+    for client in (public, private):
+        body = client.get("/api/leaderboard").get_data(as_text=True)
+        assert "show_me" in body and "hide_me" not in body
+    board = private.get("/api/leaderboard").get_json()
+    assert board["you_are_public"] is False and board["mine"] is None
+    assert store.public_catches(config["db_path"])[0].keys() == {
+        "username", "display_name", "avatar", "profile_photo", "species_id", "region", "tier", "xp"}
+
+
+def test_region_leaderboard_api(map_config):
+    client = create_app(map_config).test_client()
+    sign_up(client, "region_ace")
+    client.post("/api/profile", json={"is_public": True})
+    catch_one(client)  # Austin: region 30 in the test shapes
+    in_30 = client.get("/api/leaderboard?region=30&sort=species").get_json()
+    assert in_30["region"]["code"] == "30" and in_30["sort"] == "species"
+    assert in_30["entries"][0]["username"] == "region_ace"
+    assert client.get("/api/leaderboard?region=24").get_json()["entries"] == []

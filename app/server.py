@@ -26,11 +26,12 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 
 from data_engine.rarity import SIMPLE_CUTOFFS, season_of
 
-from . import bounty, game, store as sqlite_store, supabase_store
+from . import bounty, game, leaderboard, store as sqlite_store, supabase_store
 from .catch import CatchFlow
 from .config import load_config, share_files_with_identify
-from .dex import TIER_LABELS, Dex
+from .dex import TIER_LABELS, Dex, region_info
 from .privacy import location_for_shared_map
+from .profile_photo import NotAPicture, make_profile_photo
 from .texas_map import build_map, project_point
 
 STATIC = Path(__file__).resolve().parent / "static"
@@ -201,6 +202,13 @@ def create_app(config: dict | None = None) -> Flask:
     def profile():
         return jsonify(profile_payload(g.user_id))
 
+    def save_profile(user: dict, **changes):
+        """Write the profile back with some fields changed. update_profile
+        always takes every field, so nothing is lost by accident."""
+        merged = {**user, **changes}
+        store.update_profile(db, g.user_id, merged["display_name"], merged["avatar"],
+                             bool(merged["is_public"]), merged["profile_photo"])
+
     @app.post("/api/profile")
     @login_required
     def edit_profile():
@@ -208,10 +216,48 @@ def create_app(config: dict | None = None) -> Flask:
         user = store.get_user(db, g.user_id)
         display_name = str(body.get("display_name", user["display_name"])).strip()[:30]
         avatar = body.get("avatar", user["avatar"])
+        # Only a real true makes a profile public; anything else keeps it as it was.
+        is_public = body["is_public"] is True if "is_public" in body else user["is_public"]
         if not display_name or avatar not in AVATARS:
             return jsonify(error="Pick a name and one of the avatars."), 400
-        store.update_profile(db, g.user_id, display_name, avatar)
+        save_profile(user, display_name=display_name, avatar=avatar, is_public=is_public)
         return jsonify(profile_payload(g.user_id))
+
+    @app.post("/api/profile/photo")
+    @login_required
+    def upload_profile_photo():
+        photo = request.files.get("photo")
+        if photo is None:
+            return jsonify(error="No picture was sent."), 400
+        try:
+            data_url = make_profile_photo(photo.read())
+        except NotAPicture as error:
+            return jsonify(error=str(error)), 422
+        save_profile(store.get_user(db, g.user_id), profile_photo=data_url)
+        return jsonify(profile_payload(g.user_id))
+
+    @app.delete("/api/profile/photo")
+    @login_required
+    def remove_profile_photo():
+        save_profile(store.get_user(db, g.user_id), profile_photo="")
+        return jsonify(profile_payload(g.user_id))
+
+    @app.get("/api/leaderboard")
+    @login_required
+    def leaderboards():
+        """?region=<code> for one region (none = all of Texas), ?sort=xp|species|rarest."""
+        region = request.args.get("region") or None
+        if region and region not in dex.regions:
+            region = None
+        sort = request.args.get("sort")
+        if sort not in leaderboard.SORTS:
+            sort = "xp"
+        me = store.get_user(db, g.user_id)
+        board = leaderboard.build(store.public_catches(db), dex, region, sort, me["username"])
+        return jsonify(**board, sort=sort,
+                       region=flow.dex_region(region) if region else None,
+                       regions=[region_info(code) for code in dex.regions],
+                       you_are_public=me["is_public"])
 
     # ---------- the Dex ----------
 
