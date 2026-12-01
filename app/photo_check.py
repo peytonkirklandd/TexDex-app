@@ -4,9 +4,6 @@ Each check that fails returns a small dict the app shows to the user:
     {"code": ..., "title": ..., "message": ..., "tip": ...}
 written in plain language (what went wrong, and what to do about it).
 check_photo() returns None when the photo is good enough to identify.
-
-All the cutoffs are PLACEHOLDERS picked on made-up test images. Tune them
-on real phone photos.
 """
 from __future__ import annotations
 

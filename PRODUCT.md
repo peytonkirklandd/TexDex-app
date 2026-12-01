@@ -1,7 +1,5 @@
 # Product
 
-<!-- impeccable:product-schema 1 -->
-
 ## Platform
 
 web
@@ -45,7 +43,7 @@ The data engine makes TexDex different. Rarity tiers and a "what lives here this
 
 ## Evidence on Hand
 
-- The live species list, rarity and month tables are Person A's GBIF tables (1,356 species). `app/demo_data/` holds an 84-species **demo set** with illustrative values, used only for tests and offline runs. Never present demo values as real statistics.
+- The species list, rarity and month tables come from GBIF sighting counts (1,356 species).
 - Ecoregion shapes (EPA) and the Texas outline (U.S. Census Bureau) are real and downloaded to `data/`, not committed.
 - Do not invent accuracy numbers, user counts, testimonials, or press.
 

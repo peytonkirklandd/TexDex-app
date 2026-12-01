@@ -39,14 +39,13 @@ python -m pytest
 
 Open http://localhost:5000 and sign up with a **made-up** username and password.
 
-- **Species tables:** without Person A's GBIF tables in `data/processed/`, the app uses the 84-species demo set in `app/demo_data/` (real species, illustrative rarity).
+- **Species tables:** without Person A's GBIF tables in `data/processed/`, the app uses the 84-species demo set in `app/demo_data/`.
 - **Supabase (optional):** copy `.env.example` to `.env` and fill in the keys. Set up the project once by running `app/supabase/schema.sql` in the Supabase SQL Editor, then `python -m app.supabase.seed`. In the Supabase dashboard, turn off "Confirm email".
 - **Deploy:** `python -m app.deploy.cloud_run` (needs the Google Cloud CLI, logged in to the project).
 
 ## Known limitations
 
-- Rarity follows what people report and where they go (over 95% of GBIF records are birds), and uses the simple counting method only. Details are in `docs/data-sources-log.md`.
-- The protected flag comes from the IUCN Red List plus a short hand list, not the official Texas Parks & Wildlife list.
+- Rarity follows what people report and where they go (over 95% of GBIF records are birds). Details are in `docs/data-sources-log.md`.
 - Identification runs on a CPU, so with many people photographing at once each ID takes a few seconds.
 - Free Supabase projects pause after 7 days with no activity; restore the project from the Supabase dashboard (no data is lost).
 

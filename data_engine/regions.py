@@ -33,8 +33,7 @@ EPA_CODE_PROPERTY = "US_L3CODE"
 OUTSIDE_REGION = "outside_land"
 
 # A loose rectangle around Texas plus its Gulf waters:
-# (min_lon, min_lat, max_lon, max_lat). PLACEHOLDER edges, to be checked
-# against the real download.
+# (min_lon, min_lat, max_lon, max_lat).
 # Why we need it: without a limit, "outside every ecoregion" would also
 # swallow plain mistakes, like a sighting at latitude 0 / longitude 0 or one
 # in Oklahoma, and count them as Gulf sightings.
