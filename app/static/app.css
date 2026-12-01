@@ -472,3 +472,15 @@ input:focus-visible { outline: none; border-bottom-width: 2.5px; border-bottom-c
 .cmp-region .sw { width: 10px; height: 10px; border: 1px solid var(--ink); background: var(--c); flex: none; }
 .cmp-region > span { flex: 1; min-width: 0; }
 .cmp-pair { display: flex; flex-direction: column; gap: 3px; }
+
+/* Monthly bounties: three small cards above the Dex list. */
+.bounties { margin: 4px 0 14px; }
+.bounties .sec small { text-transform: none; letter-spacing: 0; margin-left: 6px; }
+.bounty-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.bounty { display: flex; flex-direction: column; gap: 4px; min-width: 0; text-align: left; padding: 8px;
+  border: 1.5px dashed var(--rust); border-radius: 4px; background: var(--card); }
+.bounty .nm { font-family: var(--hand); font-size: 17px; line-height: 1; overflow-wrap: anywhere; }
+.bounty .bonus { font-family: var(--type); font-size: 12.5px; font-weight: 700; color: var(--rust); }
+.bounty.claimed { border-style: solid; border-color: var(--pine); }
+.bounty.claimed .bonus { color: var(--pine); }
+.cmp-side .tier { align-self: flex-start; }

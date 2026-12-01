@@ -26,7 +26,7 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 
 from data_engine.rarity import SIMPLE_CUTOFFS, season_of
 
-from . import game, store as sqlite_store, supabase_store
+from . import bounty, game, store as sqlite_store, supabase_store
 from .catch import CatchFlow
 from .config import load_config, share_files_with_identify
 from .dex import TIER_LABELS, Dex
@@ -249,6 +249,17 @@ def create_app(config: dict | None = None) -> Flask:
         detail["rarity_cutoffs"] = [{"tier": tier, "min_share": share} for share, tier in SIMPLE_CUTOFFS]
         detail["demo_data"] = config["demo_data"]
         return jsonify(detail)
+
+    @app.get("/api/bounties")
+    @login_required
+    def bounties():
+        """This month's three bounty species, and whether you've claimed each."""
+        today = date.today()
+        mine = store.catches_for_user(db, g.user_id)
+        items = [{**dex.species[sid], "tier": tier, "bonus_xp": bonus,
+                  "claimed": bounty.claimed_this_month(sid, mine, today)}
+                 for sid, tier, bonus in bounty.bounties_for(dex, today.year, today.month)]
+        return jsonify(month=today.strftime("%B"), season=season_of(today), bounties=items)
 
     @app.get("/api/compare")
     @login_required

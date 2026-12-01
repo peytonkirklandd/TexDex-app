@@ -523,6 +523,7 @@ function showReveal(r) {
       : r.location_blurred ? '<p class="note shield">Protected species. To keep it safe, only a rough area was saved, not the exact spot.</p>'
       : '<p class="note shield">Protected species. No location was saved with this entry, so it won\'t appear on the map.</p>'}
     ${r.first_in_region ? `<p class="note tip">First ever logged in the ${esc(r.region.name)}! Your name goes in the book for this one.</p>` : ""}
+    ${r.bounty_xp ? `<p class="note tip">Bounty claimed! ${r.bounty_xp} bonus XP is included below.</p>` : ""}
     <p class="rv-xp">+${r.xp} XP</p>
     <div class="rank">
       <div class="line"><span>${r.leveled_up ? "Promoted: " : ""}Level ${lvl.level}, ${esc(lvl.title)}</span><span>${lvl.xp_to_next} XP to go</span></div>
@@ -576,11 +577,29 @@ async function loadDex() {
   if (scope === "near") { query.set("region", state.here.code); query.set("season", "now"); }
   if (scope === "region") query.set("region", d.region);
   if (d.group) query.set("group", d.group);
-  const [dex, status] = await Promise.all([api("/api/dex?" + query), api("/api/status")]);
+  const [dex, status, bounties] = await Promise.all([api("/api/dex?" + query), api("/api/status"), api("/api/bounties")]);
   if (!dex.ok) return;
+  if (bounties.ok) renderBounties(bounties.data);
   if (dex.data.season) state.season = dex.data.season;
   $("demo-note").classList.toggle("hidden", !status.data.demo_data);
   renderDex(dex.data, scope);
+}
+
+// This month's three bounty species, above the Dex list. Tapping one opens
+// its species page, which says where and when to look for it.
+function renderBounties(data) {
+  const box = $("bounties");
+  box.classList.toggle("hidden", !data.bounties.length);
+  box.innerHTML = `
+    <p class="sec">${esc(data.month)} bounties <small>bonus XP, once each this month</small></p>
+    <div class="bounty-row">${data.bounties.map((b) => `
+      <button type="button" class="bounty${b.claimed ? " claimed" : ""}" data-species="${esc(b.species_id)}">
+        ${artHtml(b)}
+        <span class="nm">${esc(b.common_name)}</span>
+        ${tierHtml(b.tier)}
+        <span class="bonus">${b.claimed ? "Claimed ✓" : `+${b.bonus_xp} XP`}</span>
+      </button>`).join("")}</div>`;
+  box.querySelectorAll(".bounty").forEach((el) => el.addEventListener("click", () => openSpecies(el.dataset.species)));
 }
 
 function renderDex(data, scope) {

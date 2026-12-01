@@ -25,7 +25,7 @@ from contract import identify
 from data_engine.rarity import season_of
 from data_engine.regions import load_regions, region_for_point
 
-from . import game, photo_check, store
+from . import bounty, game, photo_check, store
 from .privacy import location_to_store
 
 MAX_PHOTO_SIDE = 1280  # saved photos are shrunk to this; plenty for the model and the Dex
@@ -189,8 +189,12 @@ class CatchFlow:
         # The region comes from the TRUE location (so rarity and the Dex are
         # right), but only the blurred location is saved for protected species.
         region = self.region_at(pending["latitude"], pending["longitude"])
-        tier = self.dex.tier(species_id, region or None, season_of(date.today()))
-        xp = game.xp_for_catch(tier, is_new)
+        today = date.today()
+        tier = self.dex.tier(species_id, region or None, season_of(today))
+        # Normal XP, plus the bounty bonus if this is one of this month's
+        # bounties (see bounty.py). The total is what gets saved.
+        bounty_xp = bounty.bonus_xp(self.dex, species_id, before, today)
+        xp = game.xp_for_catch(tier, is_new) + bounty_xp
         save_lat, save_lon = location_to_store(sp["protected"], pending["latitude"], pending["longitude"])
         # Checked BEFORE saving: is anyone already first for this species here?
         first_in_region = bool(region) and all(
@@ -216,6 +220,7 @@ class CatchFlow:
             "new_badges": new_badges,
             "region": self.dex_region(region),
             "first_in_region": first_in_region,
+            "bounty_xp": bounty_xp,
             "location_blurred": sp["protected"] and save_lat is not None,
             "species_count": len({c["species_id"] for c in after}),
         }

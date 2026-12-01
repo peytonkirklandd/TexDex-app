@@ -807,3 +807,72 @@ def test_compare_api_counts_your_own_photos(client):
     result = client.get(f"/api/compare?a={sid}&b={other}").get_json()
     assert result["a"]["catch_count"] == 1 and result["b"]["catch_count"] == 0
     assert client.get("/api/compare?a=sp_0001&b=nope").status_code == 404
+
+
+# ---------- monthly bounties ----------
+
+def test_bounties_are_stable_safe_and_in_season(dex):
+    from app import bounty
+    from data_engine.rarity import SEASON_BY_MONTH
+    for month in range(1, 13):
+        picks = bounty.bounties_for(dex, 2026, month)
+        assert picks == bounty.bounties_for(dex, 2026, month)  # same month, same picks
+        assert len(picks) == 3 and len({sid for sid, _t, _x in picks}) == 3
+        in_season = bounty.season_tiers(dex, SEASON_BY_MONTH[month])
+        for sid, tier, bonus in picks:
+            sp = dex.species[sid]
+            assert not sp["protected"] and not sp["venomous"]   # never sends anyone after these
+            assert in_season[sid] == tier and bonus == game.XP_NEW_SPECIES[tier]
+    # The demo data has all three tiers in every season, so one of each.
+    assert [t for _s, t, _x in bounty.bounties_for(dex, 2026, 12)] == ["common", "uncommon", "rare"]
+    # Different months generally differ (not a fixed list).
+    assert len({bounty.bounties_for(dex, 2026, m) for m in range(1, 13)}) > 1
+
+
+def test_bounty_bonus_is_paid_once_per_month(dex):
+    from datetime import date
+    from app import bounty
+    today = date(2026, 12, 15)
+    sid, _tier, bonus = bounty.bounties_for(dex, 2026, 12)[0]
+    assert bounty.bonus_xp(dex, sid, [], today) == bonus
+    # Already caught it this month: no second bonus.
+    this_month = [{"species_id": sid, "caught_at": "2026-12-02T09:00:00+00:00"}]
+    assert bounty.bonus_xp(dex, sid, this_month, today) == 0
+    # Caught it last month: this month's bonus is still there.
+    last_month = [{"species_id": sid, "caught_at": "2026-11-28T09:00:00+00:00"}]
+    assert bounty.bonus_xp(dex, sid, last_month, today) == bonus
+    # Not a bounty: nothing extra.
+    others = {s for s, _t, _x in bounty.bounties_for(dex, 2026, 12)}
+    not_bounty = next(s for s in dex.species if s not in others)
+    assert bounty.bonus_xp(dex, not_bounty, [], today) == 0
+
+
+def test_catching_a_bounty_adds_the_bonus_to_saved_xp(config, dex, tmp_path):
+    from datetime import date
+    from app import bounty
+    db = config["db_path"]
+    store.init_db(db)
+    user = store.create_user(db, "bounty_hunter", "not-a-real-password", "Hunter")
+    today = date.today()
+    sid, _tier, bonus = bounty.bounties_for(dex, today.year, today.month)[0]
+    flow = CatchFlow(config, dex)
+
+    def catch():
+        photo = tmp_path / f"{secrets_hex()}.jpg"
+        sharp_image().save(photo)
+        pending = store.add_pending(db, user, str(photo), secrets_hex(), None, None,
+                                    [{"species_id": sid, "confidence": 0.9}])
+        return flow.confirm_catch(user, pending, sid)
+
+    first = catch()
+    assert first["bounty_xp"] == bonus
+    assert first["xp"] == game.xp_for_catch(first["species"]["tier"], True) + bonus
+    assert store.catches_for_user(db, user)[0]["xp"] == first["xp"]  # the bonus is saved
+    assert catch()["bounty_xp"] == 0  # same species, same month
+
+
+def test_bounties_api_shows_claimed(client):
+    sign_up(client)
+    data = client.get("/api/bounties").get_json()
+    assert len(data["bounties"]) == 3 and not any(b["claimed"] for b in data["bounties"])
+    assert all({"species_id", "common_name", "tier", "bonus_xp"} <= set(b) for b in data["bounties"])
