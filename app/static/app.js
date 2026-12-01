@@ -364,7 +364,11 @@ function showPhotoError(error) {
 // Below this match score we don't pre-pick the top guess and we suggest a
 // retake. The real model already refuses photos it is very unsure about (on
 // the server); this catches the "it might be right" middle ground.
-const LOW_MATCH = 0.5;
+// It MUST be higher than NOT_SURE_CUTOFF in contract/id_contract.py (0.5):
+// the server never sends us a result below that, so a value at or under it
+// would mean this warning could never show. 0.7 is a judgement call, not a
+// tested number: it gives a 0.5-0.7 "shown, but please retake" band.
+const LOW_MATCH = 0.7;
 
 const TICK_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5 10 17 19 7"/></svg>';
 

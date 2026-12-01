@@ -426,6 +426,19 @@ def test_sure_model_goes_through(config, dex, monkeypatch):
     assert result["ok"] and result["guesses"][0]["common_name"] == "White-tailed Deer"
 
 
+def test_phone_low_match_warning_sits_above_the_server_cutoff():
+    """The phone's "not a strong match, maybe retake" note (LOW_MATCH in
+    app.js) only makes sense above NOT_SURE_CUTOFF: the server already
+    rejects anything below that, so an equal or lower value means the note
+    can never appear with the real model."""
+    import re
+    from pathlib import Path
+    from contract.id_contract import NOT_SURE_CUTOFF
+    js = (Path(__file__).parent.parent / "app" / "static" / "app.js").read_text(encoding="utf-8")
+    low_match = float(re.search(r"const LOW_MATCH = ([0-9.]+);", js).group(1))
+    assert NOT_SURE_CUTOFF < low_match < 1
+
+
 # ---------- the map tab ----------
 
 OUTLINE = ('{"type":"FeatureCollection","features":[{"type":"Feature","properties":{"NAME":"Texas"},'
