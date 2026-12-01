@@ -651,15 +651,21 @@ function renderDex(data, scope) {
       ${esc(g.label)} <small>${g.caught}/${g.total}</small></button>`).join("");
   wireStrip("group-tabs", "group", (key) => { d.group = key === d.group ? null : key; loadDex(); });
 
+  // Each tile is the card (opens the species page) plus a small "i" button
+  // beside it (a button can't sit inside another button).
   $("dex-grid").innerHTML = shown ? data.entries.map((e) => `
+    <div class="card-wrap">
     <button class="card${e.caught ? " caught" : ""}${e.first_region ? " framed" : ""}" data-tier="${esc(e.tier)}" data-species="${esc(e.species_id)}"
       ${e.first_region ? `style="--rc:${esc(e.first_region.color)}" title="First caught in the ${esc(e.first_region.name)}"` : ""}>
       <span class="num"><span>${dexNumber(e.number)}</span><i>${TIER_LABEL[e.tier] || ""}</i></span>
       ${artHtml(e, { photoUrl: e.caught ? "/api/photos/" + e.photo_id : null, blank: true })}
       <span class="nm">${esc(e.common_name)}</span>
-    </button>`).join("")
+    </button>
+    <button type="button" class="info-btn" data-species="${esc(e.species_id)}" aria-label="About the ${esc(e.common_name)}">i</button>
+    </div>`).join("")
     : `<p class="empty">${d.group ? "None of this group here. Try All animals." : "Nothing recorded here yet. Try All of Texas."}</p>`;
   $("dex-grid").querySelectorAll(".card").forEach((c) => c.addEventListener("click", () => openSpecies(c.dataset.species)));
+  $("dex-grid").querySelectorAll(".info-btn").forEach(wireInfo);
   renderDex.regions = data.regions;
 }
 
@@ -814,6 +820,56 @@ async function openCompare(aId, bId) {
   $("cmp-other").addEventListener("click", () => openComparePicker(a));
 }
 
+/* ---------- the "i" popover on Dex tiles ----------
+   Hover (mouse) or tap (phone) shows the Latin name, "group · family" and
+   the short description. The text is fetched once per species and kept. */
+
+const infoCache = {};
+
+async function speciesInfo(speciesId) {
+  if (!infoCache[speciesId]) {
+    const result = await api("/api/species/" + encodeURIComponent(speciesId));
+    if (!result.ok) return null;
+    infoCache[speciesId] = result.data;
+  }
+  return infoCache[speciesId];
+}
+
+function wireInfo(button) {
+  const show = async () => {
+    const sp = await speciesInfo(button.dataset.species);
+    if (!sp) return;
+    const pop = $("info-pop");
+    pop.innerHTML = `<em>${esc(sp.scientific_name)}</em>
+      <small>${esc(sp.group_label)} · family ${esc(sp.family)}</small>
+      ${sp.description ? `<p>${esc(sp.description)}</p>` : ""}
+      ${sp.source ? '<small class="credit">Based on Wikipedia</small>' : ""}`;
+    // Place it under the button (or above, if there's no room below),
+    // kept inside the screen.
+    const box = button.getBoundingClientRect();
+    pop.classList.remove("hidden");
+    const left = Math.min(Math.max(8, box.right - pop.offsetWidth), window.innerWidth - pop.offsetWidth - 8);
+    const below = box.bottom + 6 + pop.offsetHeight <= window.innerHeight - 70;  // 70: the tab bar
+    pop.style.left = left + "px";
+    pop.style.top = (below ? box.bottom + 6 : Math.max(8, box.top - 6 - pop.offsetHeight)) + "px";
+    pop.dataset.for = button.dataset.species;
+  };
+  const hide = () => $("info-pop").classList.add("hidden");
+  button.addEventListener("mouseenter", show);
+  button.addEventListener("mouseleave", hide);
+  button.addEventListener("click", (event) => {
+    event.stopPropagation();
+    const pop = $("info-pop");
+    if (!pop.classList.contains("hidden") && pop.dataset.for === button.dataset.species) hide();
+    else show();
+  });
+}
+// Tapping anywhere else, or scrolling, closes it.
+document.addEventListener("click", (event) => {
+  if (!event.target.closest("#info-pop, .info-btn")) $("info-pop").classList.add("hidden");
+});
+document.addEventListener("scroll", () => $("info-pop").classList.add("hidden"), true);
+
 async function openSpecies(speciesId) {
   const result = await api("/api/species/" + encodeURIComponent(speciesId));
   if (!result.ok) return;
@@ -848,6 +904,8 @@ async function openSpecies(speciesId) {
         <p class="facts">${esc(sp.group_label)} · family ${esc(sp.family)}</p>
       </div>
     </div>
+    ${sp.description ? `<p class="about">${esc(sp.description)}</p>` : ""}
+    ${sp.fun_fact ? `<p class="fun-fact"><b>Fun fact</b> ${esc(sp.fun_fact)}</p>` : ""}
     ${safetyHtml(sp)}
     ${sp.protected ? '<p class="note shield">Protected in Texas. Where it was photographed is only ever shown as a rough area.</p>' : ""}
     <p class="note">${caught
@@ -860,9 +918,16 @@ async function openSpecies(speciesId) {
     <p class="sec">Where and when it lives</p>
     ${where ? seasonKey + seasonHead + where : '<p class="muted">No region records yet.</p>'}
     ${rarityExplainHtml(sp)}
+    ${sp.related.length ? `<p class="sec">Related species</p>
+      <div class="related">${sp.related.map((r) => `<button type="button" class="pick-row" data-species="${esc(r.species_id)}">
+        ${ink(r.icon)}<strong>${esc(r.common_name)}</strong><small>${esc(r.why)} · <em>${esc(r.scientific_name)}</em></small></button>`).join("")}</div>` : ""}
+    ${sp.source ? `<p class="credit">Description and fun fact written for TexDex from the Wikipedia article
+      <a href="${esc(sp.source.url)}" target="_blank" rel="noopener">${esc(sp.source.title)}</a> (CC BY-SA 4.0).</p>` : ""}
     <div class="row"><button class="btn" id="sp-compare">Compare</button><button class="btn" id="sp-close">Close</button></div>`);
   $("sp-close").addEventListener("click", closeSheet);
   $("sp-compare").addEventListener("click", () => openComparePicker(sp));
+  $("sheet").querySelectorAll(".related .pick-row").forEach((b) =>
+    b.addEventListener("click", () => openSpecies(b.dataset.species)));
   wireNotes();
 }
 

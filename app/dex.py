@@ -71,13 +71,25 @@ def region_info(code: str) -> dict:
     return {"code": code, "name": name, "blurb": blurb, "color": color}
 
 
+# Our own short descriptions and fun facts, written from each species'
+# Wikipedia article (see app/content/fetch_wikipedia.py and
+# docs/data-sources-log.md). Keyed by species_id; a species without a row
+# simply shows no description.
+SPECIES_TEXT = Path(__file__).resolve().parent / "content" / "species_text.csv"
+RELATED_MAX = 4
+LONG_TEXT = ("description", "fun_fact", "source")
+
+
 def _read_csv(path) -> list[dict]:
     with open(path, newline="", encoding="utf-8") as f:
         return list(csv.DictReader(f))
 
 
 class Dex:
-    def __init__(self, species_csv, rarity_csv, groups_csv=None):
+    def __init__(self, species_csv, rarity_csv, groups_csv=None, text_csv=SPECIES_TEXT):
+        text = {}
+        if text_csv and Path(text_csv).is_file():
+            text = {row["species_id"]: row for row in _read_csv(text_csv)}
         groups = {}
         if groups_csv and Path(groups_csv).is_file():
             groups = {row["species_id"]: row for row in _read_csv(groups_csv)}
@@ -103,6 +115,12 @@ class Dex:
                 # from the app's own list in danger.py. Venomous species keep
                 # their venom warning instead, so nobody gets two.
                 "danger": None if row["venomous"] == "yes" else danger_for(row["scientific_name"], row["family"]),
+                "description": text.get(row["species_id"], {}).get("description", ""),
+                "fun_fact": text.get(row["species_id"], {}).get("fun_fact", ""),
+                # Credit for the Wikipedia article the text was written from.
+                "source": ({"title": text[row["species_id"]]["source_title"],
+                            "url": text[row["species_id"]]["source_url"]}
+                           if row["species_id"] in text else None),
             }
 
         # rarity[(species_id, region)] = {season: tier}
@@ -195,7 +213,9 @@ class Dex:
                 continue
             mine = caught.get(sid)
             entries.append({
-                **sp,
+                # Long text stays out of the list (1,000+ species); the "i"
+                # popover and species page fetch it for one species at a time.
+                **{k: v for k, v in sp.items() if k not in LONG_TEXT},
                 "tier": self.tier(sid, region, season),
                 "caught": mine is not None,
                 "catch_count": mine["count"] if mine else 0,
@@ -266,4 +286,23 @@ class Dex:
             by_season = self.rarity[(species_id, code)]
             where.append({**region_info(code),
                           "seasons": {s: by_season.get(s) for s in SEASONS}})
-        return {**sp, "tier": self.tier(species_id), "regions": where}
+        return {**sp, "tier": self.tier(species_id), "regions": where,
+                "related": self.related(species_id)}
+
+    def related(self, species_id: str) -> list[dict]:
+        """Up to RELATED_MAX close relatives on our list: same genus first
+        (the first word of the scientific name), then same family. In Dex
+        order, so the list is always the same."""
+        sp = self.species[species_id]
+        genus = sp["scientific_name"].split()[0]
+        same_genus, same_family = [], []
+        for other in self.species.values():
+            if other["species_id"] == species_id:
+                continue
+            if other["scientific_name"].split()[0] == genus:
+                same_genus.append((other, "Same genus"))
+            elif other["family"] and other["family"] == sp["family"]:
+                same_family.append((other, "Same family"))
+        return [{"species_id": o["species_id"], "number": o["number"], "common_name": o["common_name"],
+                 "scientific_name": o["scientific_name"], "icon": o["icon"], "why": why}
+                for o, why in (same_genus + same_family)[:RELATED_MAX]]

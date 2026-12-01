@@ -212,7 +212,10 @@ input[aria-invalid="true"] { border-bottom-color: var(--rust); }
 /* ---------- Dex: specimen cards ---------- */
 .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 10px; margin-top: 16px; }
 .card { position: relative; text-align: left; display: flex; min-width: 0; flex-direction: column; gap: 5px; }
-.card:nth-child(3n+1) { transform: rotate(-.7deg); } .card:nth-child(3n) { transform: rotate(.6deg); }
+.card-wrap { position: relative; min-width: 0; display: flex; }
+.card-wrap > .card { flex: 1; }
+/* Every third card is tilted a little, like photos taped into a journal. */
+.card-wrap:nth-child(3n+1) .card { transform: rotate(-.7deg); } .card-wrap:nth-child(3n) .card { transform: rotate(.6deg); }
 .card .num { font-family: var(--type); font-size: 12px; color: var(--ink-soft); display: flex; flex-direction: column; line-height: 1.2; }
 /* Number and tier always stack, so every card's photo box lines up in a row
    (at 12px, "Very Rare" no longer fits beside the number). */
@@ -508,3 +511,23 @@ input:focus-visible { outline: none; border-bottom-width: 2.5px; border-bottom-c
 .lb-who strong { font-family: var(--hand); font-size: 20px; line-height: 1; overflow-wrap: anywhere; }
 .lb-who small { font-family: var(--type); font-size: 12px; color: var(--ink-soft); }
 .lb-val { font-family: var(--type); font-size: 12.5px; text-align: right; max-width: 42%; }
+
+/* The "i" on each Dex tile, and the small popover it opens. */
+.info-btn { position: absolute; top: 0; right: 0; width: 26px; height: 26px; border-radius: 50%; border: 1.5px solid var(--ink-soft);
+  background: var(--card); font-family: Georgia, serif; font-style: italic; font-weight: 700; font-size: 14px; color: var(--ink-soft);
+  display: grid; place-items: center; cursor: pointer; padding: 0; }
+.info-btn:hover, .info-btn:focus-visible { border-color: var(--rust); color: var(--rust); }
+.info-pop { position: fixed; z-index: 30; width: min(280px, calc(100vw - 16px)); padding: 10px 12px; background: var(--card);
+  border: 1.5px solid var(--ink); border-radius: 4px; box-shadow: 2px 3px 8px rgba(43, 38, 32, .25); }
+.info-pop em { display: block; font-size: 15px; }
+.info-pop small { display: block; font-family: var(--type); font-size: 12px; color: var(--ink-soft); margin-top: 2px; }
+.info-pop p { margin: 8px 0 2px; font-size: 14px; line-height: 1.4; }
+.info-pop .credit { margin-top: 6px; font-size: 11px; }
+
+/* Species page: description, fun fact, related species, credit. */
+.about { font-size: 15.5px; line-height: 1.5; margin: 12px 0 6px; }
+.fun-fact { font-family: var(--hand); font-size: 20px; line-height: 1.25; color: var(--pine); margin: 8px 0; }
+.fun-fact b { font-family: var(--type); font-size: 11.5px; letter-spacing: .1em; text-transform: uppercase; color: var(--moss); display: block; }
+.related .pick-row em { font-style: italic; }
+.credit { font-family: var(--type); font-size: 11.5px; color: var(--ink-soft); line-height: 1.4; margin-top: 14px; }
+.credit a { color: inherit; }

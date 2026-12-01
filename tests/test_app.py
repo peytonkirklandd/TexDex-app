@@ -991,3 +991,38 @@ def test_species_page_sends_the_danger_warning(client):
                                            DEMO / "species_groups.csv").species.items()
                      if sp["common_name"] == "American Alligator")
     assert client.get(f"/api/species/{alligator}").get_json()["danger"]["label"] == "Dangerous"
+
+
+# ---------- species text, related species ----------
+
+def test_every_demo_species_has_our_description_fun_fact_and_credit(dex):
+    for sp in dex.species.values():
+        assert sp["description"] and sp["fun_fact"], sp["common_name"]
+        assert sp["source"]["url"].startswith("https://en.wikipedia.org/wiki/")
+        assert len(sp["description"]) <= 220 and len(sp["fun_fact"]) <= 170  # short, as designed
+
+
+def test_species_text_is_left_out_of_the_dex_list_but_on_the_species_page(client):
+    sign_up(client)
+    entry = client.get("/api/dex").get_json()["entries"][0]
+    assert "description" not in entry and "fun_fact" not in entry
+    detail = client.get(f"/api/species/{entry['species_id']}").get_json()
+    assert detail["description"] and detail["fun_fact"] and detail["source"]["title"]
+
+
+def test_related_species_same_genus_first_then_family(dex):
+    by_name = {sp["common_name"]: sp["species_id"] for sp in dex.species.values()}
+    related = dex.related(by_name["Northern Cottonmouth"])
+    assert [r["why"] for r in related][:1] == ["Same genus"]
+    assert related[0]["common_name"] == "Broad-banded Copperhead"  # also Agkistrodon
+    assert all(r["why"] == "Same family" for r in related[1:])
+    assert by_name["Northern Cottonmouth"] not in {r["species_id"] for r in related}
+    assert len(dex.related(by_name["White-tailed Deer"])) <= 4
+
+
+def test_species_without_text_just_shows_none(tmp_path):
+    (tmp_path / "s.csv").write_text("species_id,scientific_name,common_name,family,protected,venomous\n"
+                                    "x1,Aus bus,Test Animal,Testidae,no,no\n")
+    (tmp_path / "r.csv").write_text("species_id,region,season,rarity_tier\n")
+    sp = Dex(tmp_path / "s.csv", tmp_path / "r.csv").species["x1"]
+    assert sp["description"] == "" and sp["fun_fact"] == "" and sp["source"] is None
