@@ -235,6 +235,17 @@ def read_photo(db: SupabaseDB, catch: dict) -> bytes | None:
     return r.content if r.status_code == 200 else None
 
 
+def set_notes(db: SupabaseDB, user_id, catch_id: int, notes: str) -> bool:
+    """Save a personal note on one of YOUR catches. False if it isn't yours.
+    The database enforces this too: the update policy only matches your own
+    rows, and the grant only allows the notes column to change."""
+    rows = _check(requests.patch(
+        f"{db.url}/rest/v1/catches", params={"id": f"eq.{catch_id}", "user_id": f"eq.{user_id}"},
+        headers=_headers(db, _user_token(), Prefer="return=representation"), timeout=TIMEOUT,
+        json={"notes": notes})).json()
+    return len(rows) == 1
+
+
 def all_catch_points(db: SupabaseDB) -> list[dict]:
     """Pins for the shared map: your own catches (full rows) plus everyone
     else's from the shared_map_points view, which has no user ids or photos."""

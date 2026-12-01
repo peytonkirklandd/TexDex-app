@@ -660,3 +660,63 @@ def test_live_camera_photos_need_no_camera_notes(client):
     # The canvas copy our page sends has no EXIF; that must still work.
     sign_up(client)
     assert send_photo(client).get_json()["ok"]
+
+
+# ---------- personal notes ----------
+
+def catch_one(client) -> dict:
+    """Take a photo and save the top guess. Returns the reveal."""
+    body = send_photo(client).get_json()
+    return client.post("/api/catches", json={
+        "pending_id": body["pending_id"], "species_id": body["guesses"][0]["species_id"]}).get_json()
+
+
+def test_owner_can_write_a_note_and_read_it_back(client):
+    sign_up(client)
+    reveal = catch_one(client)
+    saved = client.put(f"/api/catches/{reveal['catch_id']}/notes", json={"notes": "  Basking on a rock.  "})
+    assert saved.status_code == 200 and saved.get_json()["notes"] == "Basking on a rock."
+    detail = client.get(f"/api/species/{reveal['species']['species_id']}").get_json()
+    assert detail["catches"][0]["notes"] == "Basking on a rock."
+
+
+def test_nobody_else_can_write_your_notes(config):
+    owner, other = create_app(config).test_client(), create_app(config).test_client()
+    sign_up(owner, "note_owner")
+    sign_up(other, "note_snoop")
+    reveal = catch_one(owner)
+    response = other.put(f"/api/catches/{reveal['catch_id']}/notes", json={"notes": "mine now"})
+    assert response.status_code == 404
+    detail = owner.get(f"/api/species/{reveal['species']['species_id']}").get_json()
+    assert detail["catches"][0]["notes"] == ""
+
+
+def test_notes_have_a_length_limit(client):
+    from app.server import NOTES_MAX
+    sign_up(client)
+    reveal = catch_one(client)
+    too_long = client.put(f"/api/catches/{reveal['catch_id']}/notes", json={"notes": "x" * (NOTES_MAX + 1)})
+    assert too_long.status_code == 400
+
+
+def test_notes_never_reach_the_shared_map(map_config):
+    owner, other = create_app(map_config).test_client(), create_app(map_config).test_client()
+    sign_up(owner, "private_pat")
+    sign_up(other, "map_viewer")
+    reveal = catch_one(owner)
+    owner.put(f"/api/catches/{reveal['catch_id']}/notes", json={"notes": "my secret spot"})
+    for client in (owner, other):
+        assert "my secret spot" not in client.get("/api/map").get_data(as_text=True)
+
+
+def test_old_database_gets_the_notes_column(tmp_path):
+    import sqlite3
+    db = tmp_path / "old.sqlite3"
+    # The catches table exactly as it was before notes existed.
+    old_schema = store.SCHEMA.replace(",\n    notes      TEXT NOT NULL DEFAULT ''", "")
+    assert "notes" not in old_schema
+    with sqlite3.connect(db) as conn:
+        conn.executescript(old_schema)
+    store.init_db(db)
+    with store.connect(db) as conn:
+        assert "notes" in {r["name"] for r in conn.execute("PRAGMA table_info(catches)")}

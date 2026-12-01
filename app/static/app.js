@@ -674,6 +674,37 @@ function rarityExplainHtml(sp) {
   </details>`;
 }
 
+// Personal notes: one box per photo of this species, newest first. Notes
+// are private (the server never sends them to anyone else) and are the only
+// part of an entry that can be edited.
+function notesHtml(sp) {
+  return `<p class="sec">Your notes</p>` + sp.catches.map((c) => `
+    <div class="entry-note" data-catch="${c.catch_id}">
+      <label class="entry-meta" for="note-${c.catch_id}">${shortDate(c.caught_at)}${c.region ? " · " + esc(c.region.name) : ""}</label>
+      <textarea id="note-${c.catch_id}" rows="2" maxlength="${sp.notes_max}"
+        placeholder="What was it doing? Weather, place, who you were with…">${esc(c.notes)}</textarea>
+      <div class="note-actions"><span class="note-status" aria-live="polite"></span>
+        <button type="button" class="btn save-note" disabled>Save note</button></div>
+    </div>`).join("");
+}
+
+function wireNotes() {
+  $("sheet").querySelectorAll(".entry-note").forEach((box) => {
+    const text = box.querySelector("textarea"), button = box.querySelector(".save-note");
+    const status = box.querySelector(".note-status");
+    let saved = text.value;
+    // Save is only enabled when there is something new to save.
+    text.addEventListener("input", () => { button.disabled = text.value.trim() === saved.trim(); status.textContent = ""; });
+    button.addEventListener("click", async () => {
+      button.disabled = true;
+      const result = await api(`/api/catches/${box.dataset.catch}/notes`, { method: "PUT", json: { notes: text.value } })
+        .catch(() => ({ ok: false, data: {} }));
+      if (result.ok) { saved = result.data.notes; text.value = saved; status.textContent = "Saved"; }
+      else { button.disabled = false; status.textContent = errorText(result.data.error, "Didn't save. Try again."); }
+    });
+  });
+}
+
 async function openSpecies(speciesId) {
   const result = await api("/api/species/" + encodeURIComponent(speciesId));
   if (!result.ok) return;
@@ -713,11 +744,13 @@ async function openSpecies(speciesId) {
     <p class="note">${caught
       ? `Photographed ${sp.catches.length} time${sp.catches.length > 1 ? "s" : ""}. First on ${shortDate(sp.catches[sp.catches.length - 1].caught_at)}.`
       : "Not found yet. The regions and seasons below say where to look."}</p>
+    ${caught ? notesHtml(sp) : ""}
     <p class="sec">Where and when it lives</p>
     ${where ? seasonKey + seasonHead + where : '<p class="muted">No region records yet.</p>'}
     ${rarityExplainHtml(sp)}
     <div class="row"><button class="btn" id="sp-close">Close</button></div>`);
   $("sp-close").addEventListener("click", closeSheet);
+  wireNotes();
 }
 
 /* ---------- tab 3: the map ----------

@@ -58,6 +58,7 @@ create table catches (
     confidence real not null,
     xp         integer not null,
     caught_at  timestamptz not null default now(),
+    notes      text not null default '',   -- the owner's personal note; private
     unique (user_id, photo_hash)   -- the duplicate-photo check, enforced by the database
 );
 
@@ -68,6 +69,8 @@ create table catches (
 grant select, insert, update on profiles to authenticated;
 grant select on species, rarity to authenticated;
 grant select, insert on catches to authenticated;
+-- Column-level grant: of a catch, only the personal note can ever be changed.
+grant update (notes) on catches to authenticated;
 grant select, insert, update on species, rarity to service_role;
 
 alter table profiles enable row level security;
@@ -84,10 +87,14 @@ create policy "own profile: update" on profiles for update to authenticated usin
 create policy "species: read" on species for select to authenticated using (true);
 create policy "rarity: read"  on rarity  for select to authenticated using (true);
 
--- Catches: you can read and add only your own. No update or delete policy,
--- so catches cannot be edited or removed from the app.
+-- Catches: you can read and add only your own. The update policy only
+-- matches your own rows, and the grant above only allows the notes column,
+-- so species, place, date and XP can't be changed. No delete policy, so
+-- catches cannot be removed from the app.
 create policy "own catches: read"   on catches for select to authenticated using (auth.uid() = user_id);
 create policy "own catches: insert" on catches for insert to authenticated with check (auth.uid() = user_id);
+create policy "own catches: notes"  on catches for update to authenticated
+    using (auth.uid() = user_id) with check (auth.uid() = user_id);
 
 -- The shared map shows OTHER people's catches through this view. It runs
 -- with the view owner's rights (security_invoker = false) so it can see past

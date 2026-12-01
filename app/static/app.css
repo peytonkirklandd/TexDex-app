@@ -434,3 +434,13 @@ input:focus-visible { outline: none; border-bottom-width: 2.5px; border-bottom-c
 #boot-error p { line-height: 1.5; }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+
+/* Personal notes on the species page: one lined box per photo. */
+.entry-note { margin: 10px 0 14px; }
+.entry-meta { display: block; font-family: var(--type); font-size: 12.5px; color: var(--ink-soft); margin-bottom: 4px; }
+.entry-note textarea { width: 100%; box-sizing: border-box; font-family: var(--hand); font-size: 19px; line-height: 1.3;
+  color: var(--ink); background: var(--card); border: 1.5px solid var(--pencil); border-radius: 4px; padding: 6px 8px; resize: vertical; }
+.entry-note textarea:focus { outline: 2px solid var(--rust); outline-offset: 1px; }
+.note-actions { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-top: 6px; }
+.note-status { font-family: var(--type); font-size: 13px; color: var(--pine); }
+.save-note { min-height: 40px; padding: 8px 14px 6px; }

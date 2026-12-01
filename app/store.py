@@ -56,7 +56,8 @@ CREATE TABLE IF NOT EXISTS catches (
     tier       TEXT NOT NULL,
     confidence REAL NOT NULL,
     xp         INTEGER NOT NULL,
-    caught_at  TEXT NOT NULL
+    caught_at  TEXT NOT NULL,
+    notes      TEXT NOT NULL DEFAULT ''
 );
 """
 
@@ -82,6 +83,11 @@ def connect(db_path):
 def init_db(db_path) -> None:
     with connect(db_path) as conn:
         conn.executescript(SCHEMA)
+        # Databases made before personal notes existed don't have the column.
+        # CREATE TABLE IF NOT EXISTS won't add it, so add it here.
+        columns = {row["name"] for row in conn.execute("PRAGMA table_info(catches)")}
+        if "notes" not in columns:
+            conn.execute("ALTER TABLE catches ADD COLUMN notes TEXT NOT NULL DEFAULT ''")
 
 
 # ---------- accounts ----------
@@ -269,6 +275,16 @@ def photo_already_used(db_path, user_id: int, photo_hash: str) -> bool:
 def read_photo(db_path, catch: dict) -> bytes | None:
     photo = Path(catch["photo_file"])
     return photo.read_bytes() if photo.is_file() else None
+
+
+def set_notes(db_path, user_id, catch_id: int, notes: str) -> bool:
+    """Save a personal note on one of YOUR catches. False if the catch isn't
+    yours (or doesn't exist). Notes are the only part of a catch that can be
+    changed: species, place, date and XP stay as they were saved."""
+    with connect(db_path) as conn:
+        cur = conn.execute("UPDATE catches SET notes = ? WHERE id = ? AND user_id = ?",
+                           (notes, catch_id, user_id))
+        return cur.rowcount == 1
 
 
 def all_catch_points(db_path) -> list[dict]:

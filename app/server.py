@@ -37,6 +37,7 @@ STATIC = Path(__file__).resolve().parent / "static"
 COOKIES = (supabase_store.COOKIE, supabase_store.REFRESH_COOKIE)  # cleared on log-out
 COOKIE_MAX_AGE = 60 * 60 * 24 * 30  # stay logged in for 30 days
 USERNAME_RULE = re.compile(r"^[a-z0-9_]{3,20}$")
+NOTES_MAX = 500  # characters per personal note; a field note, not an essay
 AVATARS = ["🤠", "🦎", "🦅", "🦌", "🐍", "🐢", "🦇", "🐸", "🦈", "🌵", "⭐", "🌻"]
 
 
@@ -234,7 +235,9 @@ def create_app(config: dict | None = None) -> Flask:
             return jsonify(error="No such species."), 404
         mine = [c for c in store.catches_for_user(db, g.user_id) if c["species_id"] == species_id]
         detail["catches"] = [{"catch_id": c["id"], "caught_at": c["caught_at"],
-                              "region": flow.dex_region(c["region"])} for c in reversed(mine)]
+                              "region": flow.dex_region(c["region"]),
+                              "notes": c.get("notes") or ""} for c in reversed(mine)]
+        detail["notes_max"] = NOTES_MAX
         # For the "How rarity works" note. The cutoffs come straight from
         # Person A's rarity.py (read only), so the explanation can never
         # disagree with how the tiers were actually built.
@@ -320,6 +323,19 @@ def create_app(config: dict | None = None) -> Flask:
         if reveal is None:
             return jsonify(error="That catch has expired. Please take the photo again."), 400
         return jsonify(reveal)
+
+    @app.put("/api/catches/<int:catch_id>/notes")
+    @login_required
+    def save_notes(catch_id):
+        """Personal notes are private: only the owner can write them, and no
+        other route (map pins, first-logged) ever sends them to anyone else."""
+        body = request.get_json(silent=True) or {}
+        notes = str(body.get("notes", "")).strip()
+        if len(notes) > NOTES_MAX:
+            return jsonify(error=f"Notes can be at most {NOTES_MAX} characters."), 400
+        if not store.set_notes(db, g.user_id, catch_id, notes):
+            return jsonify(error="Entry not found."), 404  # same answer for "not yours"
+        return jsonify(ok=True, notes=notes)
 
     @app.get("/api/photos/<int:catch_id>")
     @login_required
