@@ -535,3 +535,46 @@ def test_venom_first_aid_is_shown_wherever_the_warning_is():
     # The guess sheet, the new entry, and the species page.
     assert js.count("venomous ? VENOM_HTML") == 3
     assert "Venomous. Admire" not in js and "pick up this animal" not in js  # old one-off texts gone
+
+
+# ---------- demo accounts seed script ----------
+
+def test_seed_script_makes_demo_accounts_with_pins(map_config, dex):
+    from app.demo_data import seed_accounts
+    from app.privacy import location_to_store
+
+    result = seed_accounts.seed(map_config, use_supabase=False, catches_each=4)
+    assert len(result["created"]) == len(seed_accounts.ACCOUNTS) and not result["skipped"]
+
+    # Each demo account can log in and has its catches.
+    db = map_config["db_path"]
+    for username, _name, _home in seed_accounts.ACCOUNTS:
+        user_id = store.check_login(db, username, seed_accounts.PASSWORD)
+        assert user_id is not None and len(store.catches_for_user(db, user_id)) == 4
+
+    # A real user sees them on the shared map as other people's pins.
+    client = create_app(map_config).test_client()
+    sign_up(client)
+    pins = client.get("/api/map").get_json()["pins"]
+    assert pins and all(p["mine"] is False and p["catch_id"] is None for p in pins)
+
+    # Protected species went through the same blurring as a real catch:
+    # every stored point is already on the 25 km grid. (The seed is fixed,
+    # so this run always includes protected species; the count check makes
+    # sure the loop is never silently checking nothing.)
+    protected = [p for p in store.all_catch_points(db) if dex.species[p["species_id"]]["protected"]]
+    assert protected
+    for point in protected:
+        assert (point["latitude"], point["longitude"]) == location_to_store(
+            True, point["latitude"], point["longitude"])
+
+    # Running it again changes nothing.
+    again = seed_accounts.seed(map_config, use_supabase=False, catches_each=4)
+    assert not again["created"] and len(again["skipped"]) == len(seed_accounts.ACCOUNTS)
+
+
+def test_seed_script_will_not_touch_supabase_without_keys(config):
+    from app.demo_data import seed_accounts
+    config.update(supabase_url=None, supabase_key=None)
+    with pytest.raises(SystemExit):
+        seed_accounts.seed(config, use_supabase=True)

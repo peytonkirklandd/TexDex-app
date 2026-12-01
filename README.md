@@ -41,6 +41,7 @@ Open http://localhost:5000 and sign up with a **made-up** username and password.
 
 - **Species tables:** without Person A's GBIF tables in `data/processed/`, the app uses the 84-species demo set in `app/demo_data/`.
 - **Supabase (optional):** copy `.env.example` to `.env` and fill in the keys. Set up the project once by running `app/supabase/schema.sql` in the Supabase SQL Editor, then `python -m app.supabase.seed`. In the Supabase dashboard, turn off "Confirm email".
+- **Demo accounts:** `python -m app.demo_data.seed_accounts` adds 5 made-up `demo_` accounts with catches, so the map shows other people's pins. It uses the local file unless you add `--supabase`, which puts the pins on everyone's map. All demo accounts use the password `demo-password-not-real`.
 - **Deploy:** `python -m app.deploy.cloud_run` (needs the Google Cloud CLI, logged in to the project).
 
 ## Known limitations
