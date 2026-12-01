@@ -315,6 +315,19 @@ input[aria-invalid="true"] { border-bottom-color: var(--rust); }
 .match { display: flex; align-items: center; gap: 10px; font-family: var(--type); font-size: 12px; color: var(--ink-soft); }
 .note { font-family: var(--hand); font-size: 21px; line-height: 1.2; padding: 4px 0 4px 12px; border-left: 3px solid var(--t, var(--ink)); margin: 12px 0; }
 .note.warn { --t: var(--rust); color: var(--rust); }
+/* First-aid steps inside the venomous note: typed, not handwritten, so the
+   numbers and steps are easy to read in a hurry. */
+.first-aid { font-family: var(--type); font-size: 14px; line-height: 1.45; color: var(--ink); margin-top: 6px; }
+.first-aid summary { color: var(--rust); cursor: pointer; font-weight: 700; padding: 6px 0; }
+.first-aid ol { margin: 4px 0 6px; padding-left: 20px; }
+.first-aid li { margin: 3px 0; }
+.first-aid a { color: var(--rust); font-weight: 700; }
+.first-aid p { margin: 4px 0; }
+/* "How rarity works" under the species page's season table. */
+.explain { font-family: var(--type); font-size: 13.5px; line-height: 1.45; color: var(--ink-soft); margin: 14px 0 4px; }
+.explain summary { color: var(--ink); cursor: pointer; font-weight: 700; padding: 6px 0; }
+.explain ul { margin: 4px 0 6px; padding-left: 20px; }
+.explain p { margin: 6px 0; }
 .note.shield { --t: var(--slate); color: var(--slate); }
 .note.tip { --t: var(--moss); color: var(--pine); }
 .row { display: flex; gap: 10px; margin-top: 16px; }

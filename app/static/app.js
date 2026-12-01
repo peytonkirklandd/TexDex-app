@@ -372,6 +372,28 @@ const LOW_MATCH = 0.7;
 
 const TICK_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5 10 17 19 7"/></svg>';
 
+// The venomous warning plus first-aid steps, folded shut so it doesn't crowd
+// the screen but is one tap away. One constant so the guess sheet, the new
+// entry and the species page always say exactly the same thing.
+// Why two parts: the real species list flags snakes and the Gila monster
+// (venomous families in data_engine/build_tables.py), but the demo list also
+// flags the Atlantic Stingray, and snake-bite steps are wrong for a sting.
+// Snake steps follow the CDC/NIOSH venomous-snake guidance. Poison Help
+// (1-800-222-1222) is the national number; it routes Texas callers to the
+// Texas Poison Center Network. Numbers are tel: links so one tap calls.
+const VENOM_HTML = `<div class="note warn">Venomous. Keep your distance; never touch, corner or pick it up.
+  <details class="first-aid">
+    <summary>If someone is bitten or stung</summary>
+    <ol>
+      <li>Call <a href="tel:911">911</a> now. Don't wait for symptoms: a coral snake bite can look fine for hours.</li>
+      <li>Call Poison Help: <a href="tel:18002221222">1-800-222-1222</a>.</li>
+      <li>Move away from the animal. Don't try to catch or kill it.</li>
+    </ol>
+    <p><strong>Snake or lizard bite:</strong> keep the person calm and still, with the bitten arm or leg kept still. Take off rings, watches and tight clothing before it swells. Cover the bite with a clean, dry bandage.
+      <strong>Do not</strong> cut the bite, suck out venom, or use a tourniquet or ice. No alcohol or caffeine.</p>
+    <p><strong>Stingray sting:</strong> rinse the wound, then soak it in water as hot as the person can stand without scalding. A doctor should check it for pieces of the barb.</p>
+  </details></div>`;
+
 // Safety marks shown on a guess *before* the user saves it, because the
 // moment that matters is when they are still standing near the animal.
 function flagsHtml(sp) {
@@ -433,7 +455,7 @@ function showGuesses(data) {
     $("save-error").textContent = "";
     // Repeat the safety note next to the Save button for the chosen animal.
     $("pick-note").innerHTML = !chosen ? ""
-      : chosen.venomous ? '<p class="note warn">Venomous. Keep your distance; never touch, corner or pick it up.</p>'
+      : chosen.venomous ? VENOM_HTML
       : chosen.protected ? '<p class="note shield">Protected species. Its exact spot will not be saved.</p>' : "";
   }
 
@@ -485,7 +507,7 @@ function showReveal(r) {
       <em>${esc(sp.scientific_name)}</em>
       ${tierHtml(sp.tier)}
     </div>
-    ${sp.venomous ? '<p class="note warn">Venomous. Admire it from a distance; never touch, corner or pick it up.</p>' : ""}
+    ${sp.venomous ? VENOM_HTML : ""}
     ${!sp.protected ? ""
       : r.location_blurred ? '<p class="note shield">Protected species. To keep it safe, only a rough area was saved, not the exact spot.</p>'
       : '<p class="note shield">Protected species. No location was saved with this entry, so it won\'t appear on the map.</p>'}
@@ -618,6 +640,29 @@ function openScopePicker() {
 }
 $("scope-btn").addEventListener("click", openScopePicker);
 
+// "How rarity works", folded shut under the season table. The numbers come
+// from the server (rarity.py's cutoffs), so this text always matches the
+// real tiers. Each cutoff is shown as "1 in N" because "0.001" means little
+// to most people. "Its own kind" is its scientific class (what
+// data_engine/build_tables.py passes to rarity.py), e.g. snakes and lizards
+// (Squamata) apart from turtles, which is finer than the app's group buttons.
+function rarityExplainHtml(sp) {
+  const oneIn = (share) => "1 in " + Math.round(1 / share).toLocaleString();
+  const cutoffs = sp.rarity_cutoffs || [];
+  const steps = cutoffs.map((c, i) => `<li><strong>${TIER_LABEL[c.tier]}:</strong> ${i === 0 ? "at least" : "between"} ${oneIn(c.min_share)}${i === 0 ? "" : " and " + oneIn(cutoffs[i - 1].min_share)}</li>`);
+  if (cutoffs.length) steps.push(`<li><strong>${TIER_LABEL.very_rare}:</strong> fewer than ${oneIn(cutoffs[cutoffs.length - 1].min_share)}</li>`);
+  return `<details class="explain">
+    <summary>How rarity works</summary>
+    ${sp.demo_data ? "<p><em>This is demo data: the tiers here are made up. The method below is how the real tiers are built.</em></p>" : ""}
+    <p>We count real sightings people have reported to GBIF (the Global Biodiversity Information Facility) in each region and season.
+      Rarity is this animal's share of the sightings of its own kind there and then (birds against birds, fish against fish):</p>
+    <ul>${steps.join("")}</ul>
+    <p>Why only its own kind: birdwatchers report far more than anyone else, so against every sighting, a common frog or fish would look very rare.</p>
+    <p>The stamp at the top is its most common tier anywhere in Texas. The table shows each region and season.</p>
+    <p><strong>Keep in mind:</strong> this measures what people report, not how many animals there are. Shy, night-time or hard-to-reach animals can look rarer than they are.</p>
+  </details>`;
+}
+
 async function openSpecies(speciesId) {
   const result = await api("/api/species/" + encodeURIComponent(speciesId));
   if (!result.ok) return;
@@ -652,13 +697,14 @@ async function openSpecies(speciesId) {
         <p class="facts">${esc(sp.group_label)} · family ${esc(sp.family)}</p>
       </div>
     </div>
-    ${sp.venomous ? '<p class="note warn">Venomous. Keep your distance; never touch, corner or pick up this animal.</p>' : ""}
+    ${sp.venomous ? VENOM_HTML : ""}
     ${sp.protected ? '<p class="note shield">Protected in Texas. Where it was photographed is only ever shown as a rough area.</p>' : ""}
     <p class="note">${caught
       ? `Photographed ${sp.catches.length} time${sp.catches.length > 1 ? "s" : ""}. First on ${shortDate(sp.catches[sp.catches.length - 1].caught_at)}.`
       : "Not found yet. The regions and seasons below say where to look."}</p>
     <p class="sec">Where and when it lives</p>
     ${where ? seasonKey + seasonHead + where : '<p class="muted">No region records yet.</p>'}
+    ${rarityExplainHtml(sp)}
     <div class="row"><button class="btn" id="sp-close">Close</button></div>`);
   $("sp-close").addEventListener("click", closeSheet);
 }

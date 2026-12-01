@@ -512,3 +512,26 @@ def test_protected_species_pin_is_only_a_rough_area(map_config, dex, tmp_path):
     from app.privacy import location_for_shared_map
     assert (pin["x"], pin["y"]) == project_point(drawing, *location_for_shared_map(*blur_location(*exact)))
     assert (pin["x"], pin["y"]) != project_point(drawing, *exact)
+
+
+# ---------- species page: rarity explanation and venom first aid ----------
+
+def test_species_page_carries_the_real_rarity_cutoffs(client):
+    """The "How rarity works" note is built from these, so it must be the
+    exact cutoffs rarity.py used, most common tier first."""
+    from data_engine.rarity import SIMPLE_CUTOFFS
+    sign_up(client)
+    detail = client.get("/api/species/sp_0002").get_json()
+    assert detail["rarity_cutoffs"] == [{"tier": t, "min_share": m} for m, t in SIMPLE_CUTOFFS]
+    assert detail["demo_data"] is True  # tests always run on the made-up demo set
+
+
+def test_venom_first_aid_is_shown_wherever_the_warning_is():
+    """Every venomous warning in the front end is the one shared VENOM_HTML,
+    and it carries the emergency numbers as tap-to-call links."""
+    from pathlib import Path
+    js = (Path(__file__).parent.parent / "app" / "static" / "app.js").read_text(encoding="utf-8")
+    assert 'href="tel:911"' in js and 'href="tel:18002221222"' in js
+    # The guess sheet, the new entry, and the species page.
+    assert js.count("venomous ? VENOM_HTML") == 3
+    assert "Venomous. Admire" not in js and "pick up this animal" not in js  # old one-off texts gone

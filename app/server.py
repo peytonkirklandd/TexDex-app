@@ -24,7 +24,7 @@ import requests
 from flask import Flask, g, jsonify, request, send_file, send_from_directory
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-from data_engine.rarity import season_of
+from data_engine.rarity import SIMPLE_CUTOFFS, season_of
 
 from . import game, store as sqlite_store, supabase_store
 from .catch import CatchFlow
@@ -235,6 +235,11 @@ def create_app(config: dict | None = None) -> Flask:
         mine = [c for c in store.catches_for_user(db, g.user_id) if c["species_id"] == species_id]
         detail["catches"] = [{"catch_id": c["id"], "caught_at": c["caught_at"],
                               "region": flow.dex_region(c["region"])} for c in reversed(mine)]
+        # For the "How rarity works" note. The cutoffs come straight from
+        # Person A's rarity.py (read only), so the explanation can never
+        # disagree with how the tiers were actually built.
+        detail["rarity_cutoffs"] = [{"tier": tier, "min_share": share} for share, tier in SIMPLE_CUTOFFS]
+        detail["demo_data"] = config["demo_data"]
         return jsonify(detail)
 
     @app.get("/api/map")
