@@ -1118,7 +1118,8 @@ function renderProfile(p, status) {
       <p class="foot-note">${status.fake_id ? "Demo mode: the guesses are random, not a real identification." : "Identification: BioCLIP 2, boosted by what lives in your region this month."}
         ${status.demo_data ? " Regions and rarity are illustrative until the real sighting data is in." : ""}
         Species descriptions and fun facts are adapted from Wikipedia
-        (<a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>).</p>
+        (<a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>),
+        with a few from FishBase, NatureServe Explorer and iNaturalist.</p>
       <div class="row" style="margin-top:0"><button class="btn" id="edit-profile">Edit profile</button><button class="btn danger" id="logout">Log out</button></div>
     </div>`;
   $("profile-body").querySelectorAll(".badge").forEach((b) => b.addEventListener("click", () => toast(b.dataset.hint)));
