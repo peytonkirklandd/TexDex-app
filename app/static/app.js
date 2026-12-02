@@ -15,7 +15,7 @@ const state = {
   // Dex scope: "near" (your region, this season), "region" (one region you
   // picked) or "all". null means "near if we know where you are, else all".
   here: null, season: null,
-  dex: { scope: null, region: null, group: null, data: null, search: "", sort: "", desc: false },
+  dex: { scope: null, region: null, group: null, data: null, search: "", sort: "", desc: false, page: 0 },
   map: { data: null, regions: [], region: null, pin: null, view: null },
 };
 
@@ -746,15 +746,16 @@ function renderDex(data, scope) {
   wireStrip("group-tabs", "group", (key) => { d.group = key === d.group ? null : key; loadDex(); });
 
   d.data = data;
+  d.page = 0;
   drawDexGrid();
   renderDex.regions = data.regions;
 }
 
 // Sorting and searching happen here in the browser, on the list the server
-// already sent, so typing in the search box is instant. "Suggested" keeps
-// the server's order (most common first when looking near you, else by
-// number). Ties in every sort fall back to the Dex number, so the order
-// never jumps around.
+// already sent, so typing in the search box is instant. "Suggested" puts the
+// species you have caught first, then everything else in the server's order
+// (most common first when looking near you, else by Dex number). Ties in
+// every sort fall back to the Dex number, so the order never jumps around.
 const RARITY_ORDER = ["common", "uncommon", "rare", "very_rare"];
 const DEX_SORTS = {
   name: (a, b) => a.common_name.localeCompare(b.common_name),
@@ -765,7 +766,7 @@ const DEX_SORTS = {
 // What the direction button says for each sort, so "ascending" means
 // something concrete.
 const DIR_LABEL = {
-  "": ["Top first", "Bottom first"], name: ["A→Z", "Z→A"], number: ["1→9", "9→1"],
+  "": ["Yours first", "Yours last"], name: ["A→Z", "Z→A"], number: ["1→9", "9→1"],
   rarity: ["Common first", "Rarest first"], type: ["A→Z", "Z→A"],
 };
 
@@ -776,7 +777,16 @@ function drawDexGrid() {
   let list = q ? data.entries.filter((e) => e.common_name.toLowerCase().includes(q)
     || e.scientific_name.toLowerCase().includes(q)) : [...data.entries];
   if (d.sort) list.sort((a, b) => DEX_SORTS[d.sort](a, b) || a.number - b.number);
+  // Suggested: caught species first. filter() keeps the server's order
+  // inside each half.
+  else list = [...list.filter((e) => e.caught), ...list.filter((e) => !e.caught)];
   if (d.desc) list.reverse();
+  // Only one page of cards is drawn at a time. Drawing all ~1,500 at once
+  // took a phone 1.5-2 seconds on every search or sort; 100 takes a fraction.
+  const pages = Math.max(1, Math.ceil(list.length / DEX_PAGE_SIZE));
+  d.page = Math.min(d.page, pages - 1);
+  const total = list.length;
+  list = list.slice(d.page * DEX_PAGE_SIZE, (d.page + 1) * DEX_PAGE_SIZE);
   const [up, down] = DIR_LABEL[d.sort];
   $("dex-dir").textContent = d.desc ? down : up;
   $("dex-dir").setAttribute("aria-label", `${d.desc ? down : up}. Tap to flip.`);
@@ -799,10 +809,45 @@ function drawDexGrid() {
       : d.group ? "None of this group here. Try All animals." : "Nothing recorded here yet. Try All of Texas."}</p>`;
   $("dex-grid").querySelectorAll(".card").forEach((c) => c.addEventListener("click", () => openSpecies(c.dataset.species)));
   $("dex-grid").querySelectorAll(".info-btn").forEach(wireInfo);
+  drawPager("dex-pager-top", pages, total);
+  drawPager("dex-pager", pages, total);
 }
-$("dex-search").addEventListener("input", (event) => { state.dex.search = event.target.value; drawDexGrid(); });
-$("dex-sort").addEventListener("change", (event) => { state.dex.sort = event.target.value; drawDexGrid(); });
-$("dex-dir").addEventListener("click", () => { state.dex.desc = !state.dex.desc; drawDexGrid(); });
+
+// Page controls, above and below the cards: arrows for the next or previous
+// page, and a drop-down of every page number to jump straight to, say, page 8.
+// Hidden when everything fits on one page.
+const DEX_PAGE_SIZE = 100;
+function drawPager(id, pages, total) {
+  const box = $(id), page = state.dex.page;
+  box.classList.toggle("hidden", pages < 2);
+  if (pages < 2) return void (box.innerHTML = "");
+  const first = page * DEX_PAGE_SIZE + 1, last = Math.min(total, (page + 1) * DEX_PAGE_SIZE);
+  box.innerHTML = `
+    <button type="button" class="btn page-prev" aria-label="Previous page"${page === 0 ? " disabled" : ""}>‹</button>
+    <select class="page-pick" aria-label="Go to page">${Array.from({ length: pages }, (_, i) =>
+      `<option value="${i}"${i === page ? " selected" : ""}>Page ${i + 1} of ${pages}</option>`).join("")}</select>
+    <button type="button" class="btn page-next" aria-label="Next page"${page === pages - 1 ? " disabled" : ""}>›</button>
+    <span class="page-range">${first}–${last} of ${total}</span>`;
+  const go = (n) => {
+    state.dex.page = n;
+    drawDexGrid();
+    $("dex-pager-top").scrollIntoView({ block: "start" });  // new page starts at its top
+  };
+  box.querySelector(".page-prev").addEventListener("click", () => go(page - 1));
+  box.querySelector(".page-next").addEventListener("click", () => go(page + 1));
+  box.querySelector(".page-pick").addEventListener("change", (event) => go(Number(event.target.value)));
+}
+
+// Any change to the search or sort starts again from page 1. Search waits
+// until typing pauses for a moment, so the list is redrawn once per word
+// instead of once per letter.
+let searchTimer = null;
+$("dex-search").addEventListener("input", (event) => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => { state.dex.search = event.target.value; state.dex.page = 0; drawDexGrid(); }, 200);
+});
+$("dex-sort").addEventListener("change", (event) => { state.dex.sort = event.target.value; state.dex.page = 0; drawDexGrid(); });
+$("dex-dir").addEventListener("click", () => { state.dex.desc = !state.dex.desc; state.dex.page = 0; drawDexGrid(); });
 
 // The region picker: "near you", all of Texas, then every region by name.
 function openScopePicker() {
