@@ -16,7 +16,7 @@ from __future__ import annotations
 import hashlib
 import io
 import secrets
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
 from PIL import Image, ImageOps, UnidentifiedImageError
@@ -25,7 +25,7 @@ from contract import identify
 from data_engine.rarity import season_of
 from data_engine.regions import load_regions, region_for_point
 
-from . import game, photo_check, store
+from . import bounty, game, photo_check, store
 from .privacy import location_to_store
 
 MAX_PHOTO_SIDE = 1280  # saved photos are shrunk to this; plenty for the model and the Dex
@@ -76,10 +76,30 @@ class CatchFlow:
 
     # ---------- step 1 ----------
 
-    def start_identify(self, user_id: int, photo_bytes: bytes, latitude, longitude) -> dict:
-        """Returns {"ok": True, pending_id, guesses, region} or {"ok": False, "error": {...}}."""
+    def start_identify(self, user_id: int, photo_bytes: bytes, latitude, longitude,
+                       source: str = "camera", use_photo_location: bool = True) -> dict:
+        """Returns {"ok": True, pending_id, guesses, region} or {"ok": False, "error": {...}}.
+
+        source: "camera" for a live photo taken by our page, "upload" for a
+        file picked from the device (only offered when the camera won't open).
+        use_photo_location: for an upload, take the place from the GPS saved
+        in the file; if False, use latitude/longitude as given (the phone's
+        current position, or a pin the user dropped on the map).
+        """
         try:
             image = Image.open(io.BytesIO(photo_bytes))
+            if source == "upload":
+                # Read the camera notes BEFORE anything else touches the
+                # image (convert() below throws them away).
+                meta = photo_check.read_upload_metadata(image)
+                problem = photo_check.check_upload(meta, datetime.now())
+                if problem:
+                    return {"ok": False, "error": problem}
+                # Where the PHOTO was taken, not where the phone is now: an
+                # upload may be from earlier in the week, somewhere else.
+                # No location in the file = no map pin and no location boost.
+                if use_photo_location:
+                    latitude, longitude = meta["latitude"], meta["longitude"]
             # Phones store "which way up" as a note in the file instead of
             # rotating the pixels. Apply it so the model sees it upright.
             image = ImageOps.exif_transpose(image).convert("RGB")
@@ -173,9 +193,16 @@ class CatchFlow:
         # The region comes from the TRUE location (so rarity and the Dex are
         # right), but only the blurred location is saved for protected species.
         region = self.region_at(pending["latitude"], pending["longitude"])
-        tier = self.dex.tier(species_id, region or None, season_of(date.today()))
-        xp = game.xp_for_catch(tier, is_new)
+        today = date.today()
+        tier = self.dex.tier(species_id, region or None, season_of(today))
+        # Normal XP, plus the bounty bonus if this is one of this month's
+        # bounties (see bounty.py). The total is what gets saved.
+        bounty_xp = bounty.bonus_xp(self.dex, species_id, before, today)
+        xp = game.xp_for_catch(tier, is_new) + bounty_xp
         save_lat, save_lon = location_to_store(sp["protected"], pending["latitude"], pending["longitude"])
+        # Checked BEFORE saving: is anyone already first for this species here?
+        first_in_region = bool(region) and all(
+            f["region"] != region for f in self.store.first_logged(self.db, species_id))
 
         catch_id = self.store.add_catch(
             self.db, user_id=user_id, species_id=species_id, photo_file=pending["photo_file"],
@@ -196,6 +223,8 @@ class CatchFlow:
             "leveled_up": level_after["level"] > level_before["level"],
             "new_badges": new_badges,
             "region": self.dex_region(region),
+            "first_in_region": first_in_region,
+            "bounty_xp": bounty_xp,
             "location_blurred": sp["protected"] and save_lat is not None,
             "species_count": len({c["species_id"] for c in after}),
         }

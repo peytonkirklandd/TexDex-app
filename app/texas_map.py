@@ -41,6 +41,10 @@ class Projector:
         return (round((lon - self.min_lon) * self.squeeze * self.scale, 1),
                 round((self.max_lat - lat) * self.scale, 1))
 
+    def lon_lat(self, x: float, y: float) -> tuple[float, float]:
+        """The reverse of xy(): a point on the drawing back to longitude/latitude."""
+        return (self.min_lon + x / (self.squeeze * self.scale), self.max_lat - y / self.scale)
+
 
 def _path(polygons: list, proj: Projector, keep_box=None) -> str:
     parts = []
@@ -128,3 +132,9 @@ def build_map(regions_geojson, outline_geojson) -> dict:
 def project_point(map_data: dict, latitude: float, longitude: float) -> tuple[float, float]:
     """Where a latitude/longitude lands on the drawing made by build_map()."""
     return Projector(*map_data["box"]).xy(longitude, latitude)
+
+
+def unproject_point(map_data: dict, x: float, y: float) -> tuple[float, float]:
+    """(latitude, longitude) of a point tapped on the drawing (a dropped pin)."""
+    lon, lat = Projector(*map_data["box"]).lon_lat(x, y)
+    return round(lat, 5), round(lon, 5)

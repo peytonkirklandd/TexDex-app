@@ -7,6 +7,8 @@ check_photo() returns None when the photo is good enough to identify.
 """
 from __future__ import annotations
 
+from datetime import datetime, timedelta
+
 from PIL import Image, ImageFilter, ImageStat
 
 MIN_SIDE_PIXELS = 240      # smaller than this and there is nothing to look at
@@ -96,4 +98,87 @@ DUPLICATE = {
     "title": "You've already logged this photo",
     "message": "This exact picture is already in your collection.",
     "tip": "Each catch needs a fresh photo. Go find another one!",
+}
+
+
+# ---------- uploaded photos (only offered when the camera can't open) ----------
+#
+# A live camera photo is taken by our page, so we know it was taken just now.
+# An uploaded file could be anything, including a picture saved from Google
+# Images. So an upload must carry the "camera notes" (EXIF metadata) that a
+# phone or camera writes into every photo it takes:
+#   - which camera made it (Make / Model), and
+#   - when it was taken (DateTimeOriginal), no more than UPLOAD_MAX_AGE_DAYS ago.
+# Pictures saved from the web, screenshots and most edited images have these
+# notes stripped, so they are refused.
+#
+# Honest limit: EXIF is just text inside the file, so a determined person can
+# fake it. This stops casual copying from the web, not a forger.
+
+UPLOAD_MAX_AGE_DAYS = 7  # a journal entry is something you saw this week
+
+# EXIF tag numbers (fixed by the EXIF standard).
+_MAKE, _MODEL = 271, 272
+_EXIF_IFD, _GPS_IFD = 0x8769, 0x8825
+_DATE_TAKEN = 36867  # DateTimeOriginal, written as "YYYY:MM:DD HH:MM:SS"
+_GPS_LAT_REF, _GPS_LAT, _GPS_LON_REF, _GPS_LON = 1, 2, 3, 4
+
+
+def _gps_degrees(dms, ref) -> float | None:
+    """EXIF stores a coordinate as (degrees, minutes, seconds) plus N/S/E/W."""
+    try:
+        degrees = float(dms[0]) + float(dms[1]) / 60 + float(dms[2]) / 3600
+    except (TypeError, ValueError, IndexError, ZeroDivisionError):
+        return None
+    return -degrees if str(ref).upper() in ("S", "W") else degrees
+
+
+def read_upload_metadata(image: Image.Image) -> dict:
+    """{"camera": "Apple iPhone 15" or "", "taken": datetime or None,
+    "latitude": float or None, "longitude": float or None}.
+    Must be given the image straight from Image.open(), before any convert()."""
+    exif = image.getexif()
+    camera = " ".join(str(exif.get(t, "")).strip("\x00 ") for t in (_MAKE, _MODEL)).strip()
+    taken = None
+    raw_date = exif.get_ifd(_EXIF_IFD).get(_DATE_TAKEN)
+    if raw_date:
+        try:
+            taken = datetime.strptime(str(raw_date).strip("\x00 "), "%Y:%m:%d %H:%M:%S")
+        except ValueError:
+            taken = None
+    gps = exif.get_ifd(_GPS_IFD)
+    lat = lon = None
+    if _GPS_LAT in gps and _GPS_LON in gps:
+        lat = _gps_degrees(gps[_GPS_LAT], gps.get(_GPS_LAT_REF, "N"))
+        lon = _gps_degrees(gps[_GPS_LON], gps.get(_GPS_LON_REF, "E"))
+        if lat is None or lon is None or (lat == 0 and lon == 0):
+            lat = lon = None  # (0, 0) is what some apps write for "no location"
+    return {"camera": camera, "taken": taken, "latitude": lat, "longitude": lon}
+
+
+def check_upload(meta: dict, now: datetime) -> dict | None:
+    """None if an uploaded photo looks like it came off a camera recently.
+    `now` is passed in (not read here) so tests can fix the date."""
+    if not meta["camera"] or meta["taken"] is None:
+        return NOT_FROM_CAMERA
+    # A day of slack each way covers time zones: the camera writes local
+    # time with no zone, and the server runs on UTC.
+    if not now - timedelta(days=UPLOAD_MAX_AGE_DAYS + 1) <= meta["taken"] <= now + timedelta(days=1):
+        return TOO_OLD
+    return None
+
+
+NOT_FROM_CAMERA = {
+    "code": "not_from_camera",
+    "title": "We can't tell this came from a camera",
+    "message": "This picture has no camera details in it. Pictures saved from the web, "
+               "screenshots and edited photos can't go in the journal.",
+    "tip": "Upload the original photo your phone or camera took, not a copy or a download.",
+}
+TOO_OLD = {
+    "code": "too_old",
+    "title": f"Only photos from the last {UPLOAD_MAX_AGE_DAYS} days",
+    "message": "Your journal is for animals you've seen recently, and this photo is older than that "
+               "(or its date is wrong).",
+    "tip": "Upload a photo you took this week, or use the camera when it's working.",
 }

@@ -39,5 +39,5 @@ Both of us will be quizzed on the whole project (Dec 10 or 12), so:
 - Web framework: **Flask** (Python server in `app/server.py`, plain HTML/CSS/JavaScript front end in `app/static/`). Storage is Supabase (`app/supabase_store.py`).
 
 ## Scope guardrails
-Cut list (do NOT build): this-week forecast, zoo/aquarium detection, iNaturalist export, leaderboards/social, native mobile apps, training our own model.
+Cut list (do NOT build): this-week forecast, zoo/aquarium detection, iNaturalist export, social features beyond opt-in leaderboards (no friends, comments or messaging), native mobile apps, training our own model.
 If we miss Checkpoint 2 (Nov 23): cut species pages first, then the duplicate-photo check. Never cut accounts/collections, identification, rarity, or tests.

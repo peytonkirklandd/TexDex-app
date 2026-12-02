@@ -62,7 +62,8 @@ p { margin: 0; }
 
 /* ---------- small parts ---------- */
 .btn { display: inline-flex; align-items: center; justify-content: center; padding: 11px 16px 9px; font-family: var(--type);
-  font-size: 15px; letter-spacing: .02em; border: 1.5px solid var(--ink); border-radius: 3px; background: var(--card); }
+  font-size: 15px; letter-spacing: .02em; border: 1.5px solid var(--ink); border-radius: 3px; background: var(--card);
+  min-height: 44px; }  /* 44 px: big enough to tap with a thumb */
 .btn:active { transform: translateY(1px); }
 .btn.primary { background: var(--pine); border-color: var(--pine); color: var(--card); }
 .btn.big { width: 100%; padding: 14px 16px 12px; font-size: 16px; }
@@ -184,7 +185,9 @@ input[aria-invalid="true"] { border-bottom-color: var(--rust); }
 .tab { flex: none; display: flex; align-items: center; gap: 7px; min-height: 44px; padding: 8px 12px 6px; font-family: var(--type); font-size: 12.5px;
   white-space: nowrap; background: var(--card); border: 1px solid var(--ink); border-radius: 3px 3px 0 0; border-bottom-width: 2px; }
 .tab small { font-size: 12px; color: var(--ink-soft); }
-.tab .sw { width: 10px; height: 10px; border: 1px solid var(--ink); background: var(--c); }
+/* A region's colour swatch: a small square in that region's map colour
+   (--c is set on the element or its row). One rule for every place it appears. */
+.sw { width: 10px; height: 10px; border: 1px solid var(--ink); background: var(--c); flex: none; }
 .tab.on { background: var(--ink); color: var(--card); }
 .tab.on small { color: rgba(248, 242, 226, .65); }
 .tab.on .sw { border-color: var(--card); }
@@ -193,7 +196,6 @@ input[aria-invalid="true"] { border-bottom-color: var(--rust); }
    14 region tabs. It opens the region list. */
 .scope-btn { width: 100%; min-height: 48px; display: flex; align-items: center; gap: 8px; padding: 10px 12px 8px; text-align: left;
   font-family: var(--type); font-size: 14px; background: var(--card); border: 1px solid var(--ink); border-bottom-width: 2px; border-radius: 3px; }
-.scope-btn .sw { width: 10px; height: 10px; border: 1px solid var(--ink); background: var(--c); flex: none; }
 .scope-label { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-soft); }
 .scope-change { margin-left: auto; font-size: 12px; text-decoration: underline; text-underline-offset: 3px; color: var(--ink-soft); }
 /* Rows in the region picker sheet. */
@@ -201,7 +203,6 @@ input[aria-invalid="true"] { border-bottom-color: var(--rust); }
   text-align: left; border-top: 1px solid var(--pencil); }
 .pick-row strong { font-family: var(--hand); font-size: 22px; font-weight: 700; line-height: 1; }
 .pick-row small { flex-basis: 100%; font-family: var(--type); font-size: 12px; color: var(--ink-soft); }
-.pick-row .sw { width: 10px; height: 10px; border: 1px solid var(--ink); background: var(--c); flex: none; }
 .pick-row .sw + strong + small { padding-left: 20px; }
 .pick-row.on { background: var(--ochre-wash); box-shadow: inset 0 0 0 1.5px var(--rust); }
 .pick-row:disabled { opacity: .55; cursor: default; }
@@ -211,7 +212,10 @@ input[aria-invalid="true"] { border-bottom-color: var(--rust); }
 /* ---------- Dex: specimen cards ---------- */
 .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 10px; margin-top: 16px; }
 .card { position: relative; text-align: left; display: flex; min-width: 0; flex-direction: column; gap: 5px; }
-.card:nth-child(3n+1) { transform: rotate(-.7deg); } .card:nth-child(3n) { transform: rotate(.6deg); }
+.card-wrap { position: relative; min-width: 0; display: flex; }
+.card-wrap > .card { flex: 1; }
+/* Every third card is tilted a little, like photos taped into a journal. */
+.card-wrap:nth-child(3n+1) .card { transform: rotate(-.7deg); } .card-wrap:nth-child(3n) .card { transform: rotate(.6deg); }
 .card .num { font-family: var(--type); font-size: 12px; color: var(--ink-soft); display: flex; flex-direction: column; line-height: 1.2; }
 /* Number and tier always stack, so every card's photo box lines up in a row
    (at 12px, "Very Rare" no longer fits beside the number). */
@@ -248,7 +252,9 @@ input[aria-invalid="true"] { border-bottom-color: var(--rust); }
 #map-box .pin.mine circle:not(.halo) { fill: var(--rust); }
 #map-box .pin circle.halo { fill: var(--rust-wash); stroke: var(--rust); stroke-dasharray: 3 3; stroke-width: 1.2; }
 #map-box .pin.sel circle:not(.halo) { stroke-width: 3.5; }
-.gulf-btn { position: absolute; right: 2px; bottom: 6px; min-height: 44px; font-family: var(--type); font-size: 12px; padding: 6px 10px 4px; border: 1px solid var(--ink);
+/* Sits under the drawing, not on top of it: over the map it covered pins
+   just off the coast. */
+.gulf-btn { display: block; margin: 6px 0 0 auto; min-height: 44px; font-family: var(--type); font-size: 12px; padding: 6px 10px 4px; border: 1px solid var(--ink);
   background: var(--card); border-radius: 2px; }
 .gulf-btn.on { background: var(--ink); color: var(--card); }
 .compass { position: absolute; left: 4px; bottom: 4px; width: 34px; height: 34px; opacity: .7; pointer-events: none; }
@@ -296,7 +302,6 @@ input[aria-invalid="true"] { border-bottom-color: var(--rust); }
 .guess.sel .pick { border: 2px solid var(--rust); }
 .guess.sel .pick svg { opacity: 1; }
 /* Safety marks sit beside the tier stamp, typed in the same note colours. */
-.match { flex-wrap: wrap; row-gap: 6px; }
 .flag { font-family: var(--type); font-size: 12px; letter-spacing: .06em; text-transform: uppercase; padding: 3px 5px 1px; border-radius: 2px;
   color: var(--card); white-space: nowrap; }
 .flag.warn { background: var(--rust); }
@@ -305,16 +310,24 @@ input[aria-invalid="true"] { border-bottom-color: var(--rust); }
    however long the list of guesses is. */
 .sheet-actions { position: sticky; bottom: calc(-22px - var(--safe-b)); margin: 16px -20px 0; padding: 12px 20px calc(16px + var(--safe-b));
   background-color: var(--card); background-image: var(--grain); border-top: 1px solid var(--pencil); }
-.btn { min-height: 44px; }
 .btn:disabled { opacity: .45; cursor: default; transform: none; }
 .guess .art.sketch .ink { font-size: 36px; }
 .guess.top .art.sketch .ink { font-size: 52px; }
 .guess strong { display: block; font-family: var(--hand); font-size: 24px; font-weight: 700; line-height: 1; }
 .guess.top strong { font-size: 30px; }
 .guess em { display: block; font-size: 12.5px; color: var(--ink-soft); margin: 3px 0 7px; }
-.match { display: flex; align-items: center; gap: 10px; font-family: var(--type); font-size: 12px; color: var(--ink-soft); }
+.match { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-family: var(--type); font-size: 12px; color: var(--ink-soft); }
 .note { font-family: var(--hand); font-size: 21px; line-height: 1.2; padding: 4px 0 4px 12px; border-left: 3px solid var(--t, var(--ink)); margin: 12px 0; }
 .note.warn { --t: var(--rust); color: var(--rust); }
+/* First-aid steps inside the venomous note: typed, not handwritten, so the
+   numbers and steps are easy to read in a hurry. */
+.first-aid { font-family: var(--type); font-size: 14px; line-height: 1.45; color: var(--ink); margin-top: 6px; }
+.first-aid summary { color: var(--rust); cursor: pointer; font-weight: 700; padding: 6px 0; }
+.first-aid ol { margin: 4px 0 6px; padding-left: 20px; }
+.first-aid li { margin: 3px 0; }
+.first-aid a { color: var(--rust); font-weight: 700; }
+.first-aid p { margin: 4px 0; }
+/* "How rarity works" under the species page's season table. */
 .note.shield { --t: var(--slate); color: var(--slate); }
 .note.tip { --t: var(--moss); color: var(--pine); }
 .row { display: flex; gap: 10px; margin-top: 16px; }
@@ -326,15 +339,15 @@ input[aria-invalid="true"] { border-bottom-color: var(--rust); }
 .sp-hero em { font-size: 13px; color: var(--ink-soft); display: block; margin-bottom: 8px; }
 .facts { font-family: var(--type); font-size: 12px; color: var(--ink-soft); margin-top: 6px; line-height: 1.5; }
 .where { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--pencil); font-size: 14px; }
-.where .sw { width: 10px; height: 10px; border: 1px solid var(--ink); background: var(--c); flex: none; }
 .where span { flex: 1; }
 .seasons { display: flex; gap: 3px; }
-.seasons i { width: 24px; padding: 4px 0 2px; text-align: center; font-style: normal; font-family: var(--type); font-size: 12px;
+/* Wide enough for the full season name heading each column. */
+.seasons i { width: 46px; padding: 4px 0 2px; text-align: center; font-style: normal; font-family: var(--type); font-size: 12px;
   border: 1px solid var(--pencil); color: var(--ink-soft); }
 .seasons i[data-tier] { border-color: var(--t); color: var(--card); background: var(--t); }
 .where-head { border-bottom: 0; padding-bottom: 0; }
 .where-head .sw { visibility: hidden; }
-.where-head .seasons i { border-color: transparent; }
+.where-head .seasons i { border-color: transparent; font-size: 11px; letter-spacing: 0; }
 /* This season's column is underlined in red pen; your region's row is tinted. */
 .where-head .seasons i.now { color: var(--ink); border-bottom: 2px solid var(--rust); }
 .where.here { background: var(--ochre-wash); }
@@ -421,3 +434,132 @@ input:focus-visible { outline: none; border-bottom-width: 2.5px; border-bottom-c
 #boot-error p { line-height: 1.5; }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+
+/* Personal notes on the species page: one lined box per photo. */
+.entry-note { margin: 10px 0 14px; }
+.entry-meta { display: block; font-family: var(--type); font-size: 12.5px; color: var(--ink-soft); margin-bottom: 4px; }
+.entry-note textarea { width: 100%; box-sizing: border-box; font-family: var(--hand); font-size: 19px; line-height: 1.3;
+  color: var(--ink); background: var(--card); border: 1.5px solid var(--pencil); border-radius: 4px; padding: 6px 8px; resize: vertical; }
+.entry-note textarea:focus { outline: 2px solid var(--rust); outline-offset: 1px; }
+.note-actions { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-top: 6px; }
+.note-status { font-family: var(--type); font-size: 13px; color: var(--pine); }
+.save-note { min-height: 40px; padding: 8px 14px 6px; }
+
+/* "First logged" list on the species page: region swatch, then who and when. */
+.firsts { list-style: none; margin: 6px 0 4px; padding: 0; }
+.firsts li { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px dashed var(--pencil); }
+.firsts span { display: flex; flex-direction: column; }
+.firsts small { font-family: var(--type); font-size: 12.5px; color: var(--ink-soft); }
+.firsts .sw { width: 12px; height: 12px; }  /* a touch bigger beside the larger text */
+
+/* Caught cards are framed in the colour of the region where you first caught
+   that species (the same colours as the map). Drawn with box-shadow so the
+   frame never changes the card's size or the grid's layout. */
+.card.framed .art { box-shadow: 0 0 0 3px var(--rc), 1px 2px 3px rgba(43, 38, 32, .18); }
+
+/* Species comparison: two columns of facts, then one row per region with
+   both animals' seasons stacked (marked 1 and 2). */
+#cmp-search { width: 100%; box-sizing: border-box; margin: 4px 0 10px; }
+.cmp { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 8px; }
+.cmp-side { display: flex; flex-direction: column; gap: 4px; min-width: 0; position: relative; }
+.cmp-side strong { font-family: var(--hand); font-size: 22px; line-height: 1.05; overflow-wrap: anywhere; }
+.cmp-side em, .cmp-side small { font-size: 12.5px; color: var(--ink-soft); }
+.cmp-side small { font-family: var(--type); }
+.cmp-mark, .seasons b { font-family: var(--type); font-weight: 700; font-size: 12px; color: var(--rust); }
+.cmp-mark { position: absolute; top: 4px; left: 6px; z-index: 1; }
+.seasons b { width: 12px; align-self: center; }
+.cmp-region { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--pencil); font-size: 14px; }
+.cmp-region > span { flex: 1; min-width: 0; }
+.cmp-pair { display: flex; flex-direction: column; gap: 3px; }
+
+/* Monthly bounties: three small cards above the Dex list. */
+.bounties { margin: 4px 0 14px; }
+.bounties .sec small { text-transform: none; letter-spacing: 0; margin-left: 6px; }
+.bounty-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.bounty { display: flex; flex-direction: column; gap: 4px; min-width: 0; text-align: left; padding: 8px;
+  border: 1.5px dashed var(--rust); border-radius: 4px; background: var(--card); }
+.bounty .nm { font-family: var(--hand); font-size: 17px; line-height: 1; overflow-wrap: anywhere; }
+.bounty .bonus { font-family: var(--type); font-size: 12.5px; font-weight: 700; color: var(--rust); }
+.bounty.claimed { border-style: solid; border-color: var(--pine); }
+.bounty.claimed .bonus { color: var(--pine); }
+.cmp-side .tier, .bounty .tier { align-self: flex-start; }  /* stamps keep their own width in column layouts */
+
+/* Small seals in leaderboard rows. */
+.seal.tiny { width: 34px; height: 34px; outline: none; border-width: 1.5px; flex: none; display: grid; place-items: center; overflow: hidden; }
+.seal.tiny .ink { font-size: 17px; }
+.sec small { text-transform: none; letter-spacing: 0; margin-left: 6px; }
+.check { display: flex; flex-direction: row; gap: 10px; align-items: flex-start; font-family: var(--type); font-size: 14px; }
+.check input { width: 22px; height: 22px; margin-top: 1px; flex: none; accent-color: var(--pine); }
+.check small { display: block; margin-top: 3px; font-size: 12.5px; color: var(--ink-soft); line-height: 1.4; }
+#open-boards { margin: 14px 0 4px; }
+
+/* Leaderboard sheet. */
+.lb-where { display: flex; flex-direction: row; align-items: center; gap: 10px; font-family: var(--type); font-size: 13px; margin: 4px 0 10px; }
+.lb-where select { flex: 1; min-height: 40px; font-family: var(--type); font-size: 14px; color: var(--ink);
+  background: var(--card); border: 1.5px solid var(--ink); border-radius: 3px; padding: 4px 8px; }
+.lb-sorts { margin-bottom: 8px; }
+.lb { list-style: none; margin: 6px 0; padding: 0; }
+.lb-row { display: flex; align-items: center; gap: 10px; padding: 8px 4px; border-bottom: 1px dashed var(--pencil); }
+.lb-row.you { background: var(--ochre-wash); }
+.lb-rank { width: 26px; text-align: right; font-family: var(--type); font-weight: 700; color: var(--rust); flex: none; }
+.lb-who { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.lb-who strong { font-family: var(--hand); font-size: 20px; line-height: 1; overflow-wrap: anywhere; }
+.lb-who small { font-family: var(--type); font-size: 12px; color: var(--ink-soft); }
+.lb-val { font-family: var(--type); font-size: 12.5px; text-align: right; max-width: 42%; }
+
+/* The "i" on each Dex tile, and the small popover it opens. */
+.info-btn { position: absolute; top: 0; right: 0; width: 26px; height: 26px; border-radius: 50%; border: 1.5px solid var(--ink-soft);
+  background: var(--card); font-family: Georgia, serif; font-style: italic; font-weight: 700; font-size: 14px; color: var(--ink-soft);
+  display: grid; place-items: center; cursor: pointer; padding: 0; }
+.info-btn:hover, .info-btn:focus-visible { border-color: var(--rust); color: var(--rust); }
+.info-pop { position: fixed; z-index: 30; width: min(280px, calc(100vw - 16px)); padding: 10px 12px; background: var(--card);
+  border: 1.5px solid var(--ink); border-radius: 4px; box-shadow: 2px 3px 8px rgba(43, 38, 32, .25); }
+.info-pop strong { display: block; font-family: var(--hand); font-size: 20px; line-height: 1.05; }
+.info-pop em { display: block; font-size: 14px; color: var(--ink-soft); }
+.info-pop small { display: block; font-family: var(--type); font-size: 12px; color: var(--ink-soft); margin-top: 2px; }
+.info-pop p { margin: 8px 0 2px; font-size: 14px; line-height: 1.4; }
+.info-pop .credit { margin-top: 6px; font-size: 11px; }
+
+/* Species page: description, fun fact, related species, credit. */
+.about { font-size: 15.5px; line-height: 1.5; margin: 12px 0 6px; }
+.fun-fact { font-family: var(--hand); font-size: 20px; line-height: 1.25; color: var(--pine); margin: 8px 0; }
+.fun-fact b { font-family: var(--type); font-size: 11.5px; letter-spacing: .1em; text-transform: uppercase; color: var(--moss); display: block; }
+.related .pick-row em { font-style: italic; }
+.credit { font-family: var(--type); font-size: 11.5px; color: var(--ink-soft); line-height: 1.4; margin-top: 14px; }
+.credit a { color: inherit; }
+
+/* "Still to find near you": a row of small cards that scrolls sideways. */
+.find-row { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 4px; }
+.find { flex: 0 0 96px; display: flex; flex-direction: column; gap: 4px; text-align: left; padding: 6px;
+  border: 1.5px solid var(--pencil); border-radius: 4px; background: var(--card); }
+.find .nm { font-family: var(--hand); font-size: 16px; line-height: 1; overflow-wrap: anywhere; }
+.find .tier { align-self: flex-start; }
+
+/* Dex search and sort, above the cards. */
+.dex-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0 12px; }
+#dex-search { flex: 1 1 100%; min-width: 0; box-sizing: border-box; }
+.sort-pick { display: flex; align-items: center; gap: 6px; flex: 1; font-family: var(--type); font-size: 12px; color: var(--ink-soft);
+  text-transform: uppercase; letter-spacing: .06em; }
+.sort-pick select { flex: 1; min-width: 0; min-height: 44px; font: inherit; text-transform: none; letter-spacing: 0; color: var(--ink);
+  background: var(--card); border: 1px solid var(--ink); border-radius: 2px; padding: 0 8px; }
+.sort-dir { min-height: 44px; white-space: nowrap; }
+
+/* The small venomous mark (cards and species page) and the bounty bonus
+   tag (card face and species page). */
+.venom-mark { display: inline-flex; align-items: center; gap: 3px; font-family: var(--type); font-size: 11px; letter-spacing: .04em;
+  text-transform: uppercase; color: var(--rust); border: 1px solid var(--rust); border-radius: 2px; padding: 1px 4px 0; line-height: 1.4; }
+.bonus-tag { display: inline-block; font-family: var(--type); font-size: 11px; font-weight: 700; color: var(--card); background: var(--rust);
+  border-radius: 2px; padding: 1px 4px 0; line-height: 1.4; }
+.card-marks { display: flex; flex-wrap: wrap; gap: 4px; }
+.hero-marks { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.xp-line { font-family: var(--type); font-size: 13px; margin: 6px 0 0; color: var(--ink); }
+.xp-line small { display: block; font-size: 11.5px; color: var(--ink-soft); margin-top: 2px; }
+
+/* Upload: where was it taken? */
+.place-pick { display: flex; flex-direction: column; gap: 12px; margin: 8px 0 10px; }
+.pin-map { border: 1px solid var(--pencil); background: var(--card); padding: 6px; }
+.pin-map svg { width: 100%; height: auto; display: block; cursor: crosshair; }
+.pin-map .rg { fill: var(--ochre-wash); stroke: var(--pencil); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.pin-map .outline { fill: none; stroke: var(--ink); stroke-width: 2; vector-effect: non-scaling-stroke; }
+#pin-dot { fill: var(--rust); stroke: var(--card); stroke-width: 3; vector-effect: non-scaling-stroke; }
+#pin-dot.hidden { display: none; }

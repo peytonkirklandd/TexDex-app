@@ -84,6 +84,21 @@ def test_data_calls_need_a_logged_in_user():
             sb.catches_for_user(DB, "anyone")
 
 
+def test_notes_update_is_limited_to_your_own_catch(monkeypatch):
+    sent = {}
+
+    def fake_patch(url, params=None, json=None, **kwargs):
+        sent.update(url=url, params=params, json=json)
+        return FakeResponse(200, [])  # no row matched: not yours
+    monkeypatch.setattr(sb.requests, "patch", fake_patch)
+    with Flask(__name__).app_context():
+        g.access_token = "token"
+        assert sb.set_notes(DB, "user-1", 42, "hello") is False
+    # Filters on BOTH the catch and the owner, and only sends the notes.
+    assert sent["params"] == {"id": "eq.42", "user_id": "eq.user-1"}
+    assert sent["json"] == {"notes": "hello"}
+
+
 def test_unreachable_supabase_gives_a_plain_message(monkeypatch, tmp_path):
     """A paused or unreachable Supabase project must give the person a
     readable 503 message, not a crash page."""

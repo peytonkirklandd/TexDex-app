@@ -56,8 +56,12 @@
       <div id="cam-fallback" class="hidden">
         <h2>The camera isn't available</h2>
         <p id="cam-fallback-text"></p>
-        <p class="hand">Entries can only be made from a photo taken live, here in the field.</p>
-        <button class="btn" id="cam-retry">Try the camera again</button>
+        <p class="hand">You can upload a photo you took this week instead. It has to be the original from your phone or camera, not a download or screenshot.</p>
+        <div class="row">
+          <button class="btn" id="cam-retry">Try the camera again</button>
+          <label class="btn primary" for="upload-input">Upload a photo</label>
+        </div>
+        <input type="file" id="upload-input" accept="image/*" class="hidden">
       </div>
       <div class="cam-shade top"></div>
       <div class="cam-shade bottom"></div>
@@ -93,13 +97,28 @@
         </div>
         <div class="tally" id="dex-tally"></div>
       </header>
+      <section id="bounties" class="bounties hidden" aria-label="This month's bounties"></section>
+      <section id="to-find" class="bounties hidden" aria-label="Still to find near you"></section>
       <button type="button" class="scope-btn" id="scope-btn" aria-haspopup="dialog"></button>
       <div class="caption">
         <h3 id="region-name"></h3>
         <p id="region-blurb"></p>
       </div>
       <div class="strip" id="group-tabs"></div>
+      <div class="dex-tools">
+        <input id="dex-search" type="search" placeholder="Search by name" autocomplete="off" aria-label="Search the Dex by name">
+        <label class="sort-pick"><span>Sort</span>
+          <select id="dex-sort" aria-label="Sort the Dex by">
+            <option value="">Suggested</option>
+            <option value="name">Name</option>
+            <option value="number">Number</option>
+            <option value="rarity">Rarity</option>
+            <option value="type">Type</option>
+          </select></label>
+        <button type="button" class="btn sort-dir" id="dex-dir" aria-label="Ascending (A to Z). Tap for descending.">A→Z</button>
+      </div>
       <div id="dex-grid" class="grid"></div>
+      <div id="info-pop" class="info-pop hidden" role="tooltip"></div>
       <p id="demo-note" class="foot-note hidden">Demo data: the species are real Texas animals, but regions and rarity are illustrative until the GBIF tables are built.</p>
     </section>
 

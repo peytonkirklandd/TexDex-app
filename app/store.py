@@ -27,7 +27,8 @@ CREATE TABLE IF NOT EXISTS users (
     avatar        TEXT NOT NULL DEFAULT '🤠',
     password_hash TEXT NOT NULL,
     salt          TEXT NOT NULL,
-    created_at    TEXT NOT NULL
+    created_at    TEXT NOT NULL,
+    is_public     INTEGER NOT NULL DEFAULT 1    -- 1 = shown on leaderboards (the default)
 );
 CREATE TABLE IF NOT EXISTS sessions (
     token      TEXT PRIMARY KEY,
@@ -56,7 +57,8 @@ CREATE TABLE IF NOT EXISTS catches (
     tier       TEXT NOT NULL,
     confidence REAL NOT NULL,
     xp         INTEGER NOT NULL,
-    caught_at  TEXT NOT NULL
+    caught_at  TEXT NOT NULL,
+    notes      TEXT NOT NULL DEFAULT ''
 );
 """
 
@@ -82,6 +84,21 @@ def connect(db_path):
 def init_db(db_path) -> None:
     with connect(db_path) as conn:
         conn.executescript(SCHEMA)
+        # Databases made before these columns existed don't have them, and
+        # CREATE TABLE IF NOT EXISTS won't add them, so add them here.
+        _add_column(conn, "catches", "notes", "TEXT NOT NULL DEFAULT ''")
+        _add_column(conn, "users", "is_public", "INTEGER NOT NULL DEFAULT 1")
+        # Profiles became public by default. Existing accounts are switched
+        # over ONCE; user_version (a number SQLite keeps in the file) records
+        # that it happened, so anyone who goes private afterwards stays private.
+        if conn.execute("PRAGMA user_version").fetchone()[0] < 1:
+            conn.execute("UPDATE users SET is_public = 1")
+            conn.execute("PRAGMA user_version = 1")
+
+
+def _add_column(conn, table: str, column: str, definition: str) -> None:
+    if column not in {row["name"] for row in conn.execute(f"PRAGMA table_info({table})")}:
+        conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
 
 
 # ---------- accounts ----------
@@ -123,19 +140,36 @@ def check_login(db_path, username: str, password: str) -> int | None:
     return None
 
 
+def change_password(db_path, user_id: int, username: str, current: str, new: str) -> bool:
+    """Set a new password, but only if `current` is right. A fresh salt goes
+    with the new hash. False (nothing changed) if `current` is wrong."""
+    if check_login(db_path, username, current) != user_id:
+        return False
+    salt = secrets.token_hex(16)
+    with connect(db_path) as conn:
+        conn.execute("UPDATE users SET password_hash = ?, salt = ? WHERE id = ?",
+                     (hash_password(new, salt), salt, user_id))
+    return True
+
+
 def get_user(db_path, user_id: int) -> dict | None:
     with connect(db_path) as conn:
         row = conn.execute(
-            "SELECT id, username, display_name, avatar, created_at FROM users WHERE id = ?",
-            (user_id,),
+            "SELECT id, username, display_name, avatar, created_at, is_public "
+            "FROM users WHERE id = ?", (user_id,),
         ).fetchone()
-    return dict(row) if row else None
+    if row is None:
+        return None
+    user = dict(row)
+    user["is_public"] = bool(user["is_public"])  # SQLite has no true/false, only 1/0
+    return user
 
 
-def update_profile(db_path, user_id: int, display_name: str, avatar: str) -> None:
+def update_profile(db_path, user_id: int, display_name: str, avatar: str,
+                   is_public: bool) -> None:
     with connect(db_path) as conn:
-        conn.execute("UPDATE users SET display_name = ?, avatar = ? WHERE id = ?",
-                     (display_name, avatar, user_id))
+        conn.execute("UPDATE users SET display_name = ?, avatar = ?, is_public = ? WHERE id = ?",
+                     (display_name, avatar, int(is_public), user_id))
 
 
 # ---------- log-in sessions ----------
@@ -269,6 +303,76 @@ def photo_already_used(db_path, user_id: int, photo_hash: str) -> bool:
 def read_photo(db_path, catch: dict) -> bytes | None:
     photo = Path(catch["photo_file"])
     return photo.read_bytes() if photo.is_file() else None
+
+
+def set_notes(db_path, user_id, catch_id: int, notes: str) -> bool:
+    """Save a personal note on one of YOUR catches. False if the catch isn't
+    yours (or doesn't exist). Notes are the only part of a catch that can be
+    changed: species, place, date and XP stay as they were saved."""
+    with connect(db_path) as conn:
+        cur = conn.execute("UPDATE catches SET notes = ? WHERE id = ? AND user_id = ?",
+                           (notes, catch_id, user_id))
+        return cur.rowcount == 1
+
+
+def delete_catch(db_path, user_id, catch_id: int) -> bool:
+    """Delete one of YOUR catches and its photo file. False if it isn't
+    yours (or doesn't exist). Nothing else needs changing: XP, levels,
+    badges, streaks and "first logged" are all worked out from the catches
+    that remain."""
+    with connect(db_path) as conn:
+        row = conn.execute("SELECT photo_file FROM catches WHERE id = ? AND user_id = ?",
+                           (catch_id, user_id)).fetchone()
+        if row is None:
+            return False
+        conn.execute("DELETE FROM catches WHERE id = ?", (catch_id,))
+    Path(row["photo_file"]).unlink(missing_ok=True)
+    return True
+
+
+def delete_account(db_path, user_id, username: str, password: str) -> bool:
+    """Delete the account and everything in it (catches, photo files,
+    unconfirmed IDs, log-in sessions), but only if `password` is right."""
+    if check_login(db_path, username, password) != user_id:
+        return False
+    with connect(db_path) as conn:
+        files = [r["photo_file"] for r in conn.execute(
+            "SELECT photo_file FROM catches WHERE user_id = ? "
+            "UNION ALL SELECT photo_file FROM pending WHERE user_id = ?", (user_id, user_id))]
+        for table in ("catches", "pending", "sessions"):
+            conn.execute(f"DELETE FROM {table} WHERE user_id = ?", (user_id,))
+        conn.execute("DELETE FROM users WHERE id = ?", (user_id,))
+    for photo in files:
+        Path(photo).unlink(missing_ok=True)
+    return True
+
+
+def first_logged(db_path, species_id: str) -> list[dict]:
+    """Who logged this species first in each region: [{region, username,
+    caught_at}], one per region. Catches with no region (no location) don't
+    count. Worked out from the catches every time, so it can never disagree
+    with them. Only the username is shared: no location, photo or notes."""
+    with connect(db_path) as conn:
+        rows = conn.execute(
+            "SELECT c.region, u.username, c.caught_at FROM catches c JOIN users u ON u.id = c.user_id "
+            "WHERE c.species_id = ? AND c.region != '' ORDER BY c.caught_at, c.id",
+            (species_id,)).fetchall()
+    first = {}
+    for row in rows:  # oldest first, so the first row seen per region wins
+        first.setdefault(row["region"], dict(row))
+    return list(first.values())
+
+
+def public_catches(db_path) -> list[dict]:
+    """Every catch by a PUBLIC profile, for the leaderboards: who (username,
+    name, seal, picture) and what (species, region, tier, XP). No dates,
+    locations, photos or notes. Private profiles are left out entirely."""
+    with connect(db_path) as conn:
+        rows = conn.execute(
+            "SELECT u.username, u.display_name, u.avatar, "
+            "c.species_id, c.region, c.tier, c.xp FROM catches c JOIN users u ON u.id = c.user_id "
+            "WHERE u.is_public = 1").fetchall()
+    return [dict(r) for r in rows]
 
 
 def all_catch_points(db_path) -> list[dict]:

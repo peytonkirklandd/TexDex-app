@@ -19,7 +19,8 @@ create table profiles (
     username     text not null unique,
     display_name text not null,
     avatar       text not null default '🤠',
-    created_at   timestamptz not null default now()
+    created_at   timestamptz not null default now(),
+    is_public    boolean not null default true     -- true = shown on leaderboards (the default)
 );
 
 -- Reference data from Person A's CSVs (docs/interface.md). Read-only for users.
@@ -58,6 +59,7 @@ create table catches (
     confidence real not null,
     xp         integer not null,
     caught_at  timestamptz not null default now(),
+    notes      text not null default '',   -- the owner's personal note; private
     unique (user_id, photo_hash)   -- the duplicate-photo check, enforced by the database
 );
 
@@ -68,6 +70,8 @@ create table catches (
 grant select, insert, update on profiles to authenticated;
 grant select on species, rarity to authenticated;
 grant select, insert on catches to authenticated;
+-- Column-level grant: of a catch, only the personal note can ever be changed.
+grant update (notes) on catches to authenticated;
 grant select, insert, update on species, rarity to service_role;
 
 alter table profiles enable row level security;
@@ -84,10 +88,14 @@ create policy "own profile: update" on profiles for update to authenticated usin
 create policy "species: read" on species for select to authenticated using (true);
 create policy "rarity: read"  on rarity  for select to authenticated using (true);
 
--- Catches: you can read and add only your own. No update or delete policy,
--- so catches cannot be edited or removed from the app.
+-- Catches: you can read and add only your own. The update policy only
+-- matches your own rows, and the grant above only allows the notes column,
+-- so species, place, date and XP can't be changed. You can delete your own.
 create policy "own catches: read"   on catches for select to authenticated using (auth.uid() = user_id);
 create policy "own catches: insert" on catches for insert to authenticated with check (auth.uid() = user_id);
+create policy "own catches: notes"  on catches for update to authenticated
+    using (auth.uid() = user_id) with check (auth.uid() = user_id);
+create policy "own catches: delete" on catches for delete to authenticated using (auth.uid() = user_id);
 
 -- The shared map shows OTHER people's catches through this view. It runs
 -- with the view owner's rights (security_invoker = false) so it can see past
@@ -105,6 +113,33 @@ create view shared_map_points with (security_invoker = false) as
 revoke all on shared_map_points from anon, public;
 grant select on shared_map_points to authenticated;
 
+-- "First logged in [region] by @user": the earliest catch of each species in
+-- each region. Like the map view, it runs with the owner's rights so it can
+-- see everyone's catches, but it only hands out region, username and date:
+-- no location, photo or notes. (distinct on keeps the first row of each
+-- species + region group, and the order by makes that the earliest.)
+create view first_logged with (security_invoker = false) as
+    select distinct on (c.species_id, c.region)
+           c.species_id, c.region, p.username, c.caught_at
+    from catches c join profiles p on p.id = c.user_id
+    where c.region <> ''
+    order by c.species_id, c.region, c.caught_at, c.id;
+revoke all on first_logged from anon, public;
+grant select on first_logged to authenticated;
+
+-- Leaderboards: the catches of PUBLIC profiles only. Runs with the owner's
+-- rights so it can see past the "own catches" and "own profile" rules, but
+-- only hands out who (username, name, seal) and what (species,
+-- region, tier, XP): no dates, locations, photos or notes. A private
+-- profile's catches never appear here at all.
+create view leaderboard_catches with (security_invoker = false) as
+    select p.username, p.display_name, p.avatar,
+           c.species_id, c.region, c.tier, c.xp
+    from catches c join profiles p on p.id = c.user_id
+    where p.is_public;
+revoke all on leaderboard_catches from anon, public;
+grant select on leaderboard_catches to authenticated;
+
 -- Photos live in a private Storage bucket, one folder per user
 -- ("<user id>/<random>.jpg"). You can upload to and read only your own folder.
 insert into storage.buckets (id, name, public) values ('photos', 'photos', false)
@@ -113,3 +148,17 @@ create policy "own photos: read" on storage.objects for select to authenticated
     using (bucket_id = 'photos' and (storage.foldername(name))[1] = auth.uid()::text);
 create policy "own photos: upload" on storage.objects for insert to authenticated
     with check (bucket_id = 'photos' and (storage.foldername(name))[1] = auth.uid()::text);
+create policy "own photos: delete" on storage.objects for delete to authenticated
+    using (bucket_id = 'photos' and (storage.foldername(name))[1] = auth.uid()::text);
+
+-- Deleting your own account: a logged-in user can't delete from auth.users
+-- directly, so this function does it for them ("security definer" runs it
+-- with the table owner's rights), and only ever for auth.uid(), the caller.
+-- The profile and its catches go too (on delete cascade). The app deletes
+-- the photos in Storage first, while the user still can.
+create or replace function public.delete_my_account() returns void
+language sql security definer set search_path = '' as $$
+    delete from auth.users where id = auth.uid();
+$$;
+revoke all on function public.delete_my_account() from public, anon;
+grant execute on function public.delete_my_account() to authenticated;
