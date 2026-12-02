@@ -328,10 +328,6 @@ input[aria-invalid="true"] { border-bottom-color: var(--rust); }
 .first-aid a { color: var(--rust); font-weight: 700; }
 .first-aid p { margin: 4px 0; }
 /* "How rarity works" under the species page's season table. */
-.explain { font-family: var(--type); font-size: 13.5px; line-height: 1.45; color: var(--ink-soft); margin: 14px 0 4px; }
-.explain summary { color: var(--ink); cursor: pointer; font-weight: 700; padding: 6px 0; }
-.explain ul { margin: 4px 0 6px; padding-left: 20px; }
-.explain p { margin: 6px 0; }
 .note.shield { --t: var(--slate); color: var(--slate); }
 .note.tip { --t: var(--moss); color: var(--pine); }
 .row { display: flex; gap: 10px; margin-top: 16px; }
@@ -345,12 +341,13 @@ input[aria-invalid="true"] { border-bottom-color: var(--rust); }
 .where { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--pencil); font-size: 14px; }
 .where span { flex: 1; }
 .seasons { display: flex; gap: 3px; }
-.seasons i { width: 24px; padding: 4px 0 2px; text-align: center; font-style: normal; font-family: var(--type); font-size: 12px;
+/* Wide enough for the full season name heading each column. */
+.seasons i { width: 46px; padding: 4px 0 2px; text-align: center; font-style: normal; font-family: var(--type); font-size: 12px;
   border: 1px solid var(--pencil); color: var(--ink-soft); }
 .seasons i[data-tier] { border-color: var(--t); color: var(--card); background: var(--t); }
 .where-head { border-bottom: 0; padding-bottom: 0; }
 .where-head .sw { visibility: hidden; }
-.where-head .seasons i { border-color: transparent; }
+.where-head .seasons i { border-color: transparent; font-size: 11px; letter-spacing: 0; }
 /* This season's column is underlined in red pen; your region's row is tinted. */
 .where-head .seasons i.now { color: var(--ink); border-bottom: 2px solid var(--rust); }
 .where.here { background: var(--ochre-wash); }
@@ -487,13 +484,9 @@ input:focus-visible { outline: none; border-bottom-width: 2.5px; border-bottom-c
 .bounty.claimed .bonus { color: var(--pine); }
 .cmp-side .tier, .bounty .tier { align-self: flex-start; }  /* stamps keep their own width in column layouts */
 
-/* Profile pictures: fill the round seal. */
-.seal img.face { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; display: block; }
-.seal.small { width: 64px; height: 64px; }
+/* Small seals in leaderboard rows. */
 .seal.tiny { width: 34px; height: 34px; outline: none; border-width: 1.5px; flex: none; display: grid; place-items: center; overflow: hidden; }
 .seal.tiny .ink { font-size: 17px; }
-.photo-edit { display: flex; align-items: center; gap: 16px; }
-.photo-buttons { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
 .sec small { text-transform: none; letter-spacing: 0; margin-left: 6px; }
 .check { display: flex; flex-direction: row; gap: 10px; align-items: flex-start; font-family: var(--type); font-size: 14px; }
 .check input { width: 22px; height: 22px; margin-top: 1px; flex: none; accent-color: var(--pine); }
@@ -521,7 +514,8 @@ input:focus-visible { outline: none; border-bottom-width: 2.5px; border-bottom-c
 .info-btn:hover, .info-btn:focus-visible { border-color: var(--rust); color: var(--rust); }
 .info-pop { position: fixed; z-index: 30; width: min(280px, calc(100vw - 16px)); padding: 10px 12px; background: var(--card);
   border: 1.5px solid var(--ink); border-radius: 4px; box-shadow: 2px 3px 8px rgba(43, 38, 32, .25); }
-.info-pop em { display: block; font-size: 15px; }
+.info-pop strong { display: block; font-family: var(--hand); font-size: 20px; line-height: 1.05; }
+.info-pop em { display: block; font-size: 14px; color: var(--ink-soft); }
 .info-pop small { display: block; font-family: var(--type); font-size: 12px; color: var(--ink-soft); margin-top: 2px; }
 .info-pop p { margin: 8px 0 2px; font-size: 14px; line-height: 1.4; }
 .info-pop .credit { margin-top: 6px; font-size: 11px; }
@@ -540,3 +534,32 @@ input:focus-visible { outline: none; border-bottom-width: 2.5px; border-bottom-c
   border: 1.5px solid var(--pencil); border-radius: 4px; background: var(--card); }
 .find .nm { font-family: var(--hand); font-size: 16px; line-height: 1; overflow-wrap: anywhere; }
 .find .tier { align-self: flex-start; }
+
+/* Dex search and sort, above the cards. */
+.dex-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0 12px; }
+#dex-search { flex: 1 1 100%; min-width: 0; box-sizing: border-box; }
+.sort-pick { display: flex; align-items: center; gap: 6px; flex: 1; font-family: var(--type); font-size: 12px; color: var(--ink-soft);
+  text-transform: uppercase; letter-spacing: .06em; }
+.sort-pick select { flex: 1; min-width: 0; min-height: 44px; font: inherit; text-transform: none; letter-spacing: 0; color: var(--ink);
+  background: var(--card); border: 1px solid var(--ink); border-radius: 2px; padding: 0 8px; }
+.sort-dir { min-height: 44px; white-space: nowrap; }
+
+/* The small venomous mark (cards and species page) and the bounty bonus
+   tag (card face and species page). */
+.venom-mark { display: inline-flex; align-items: center; gap: 3px; font-family: var(--type); font-size: 11px; letter-spacing: .04em;
+  text-transform: uppercase; color: var(--rust); border: 1px solid var(--rust); border-radius: 2px; padding: 1px 4px 0; line-height: 1.4; }
+.bonus-tag { display: inline-block; font-family: var(--type); font-size: 11px; font-weight: 700; color: var(--card); background: var(--rust);
+  border-radius: 2px; padding: 1px 4px 0; line-height: 1.4; }
+.card-marks { display: flex; flex-wrap: wrap; gap: 4px; }
+.hero-marks { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.xp-line { font-family: var(--type); font-size: 13px; margin: 6px 0 0; color: var(--ink); }
+.xp-line small { display: block; font-size: 11.5px; color: var(--ink-soft); margin-top: 2px; }
+
+/* Upload: where was it taken? */
+.place-pick { display: flex; flex-direction: column; gap: 12px; margin: 8px 0 10px; }
+.pin-map { border: 1px solid var(--pencil); background: var(--card); padding: 6px; }
+.pin-map svg { width: 100%; height: auto; display: block; cursor: crosshair; }
+.pin-map .rg { fill: var(--ochre-wash); stroke: var(--pencil); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.pin-map .outline { fill: none; stroke: var(--ink); stroke-width: 2; vector-effect: non-scaling-stroke; }
+#pin-dot { fill: var(--rust); stroke: var(--card); stroke-width: 3; vector-effect: non-scaling-stroke; }
+#pin-dot.hidden { display: none; }
