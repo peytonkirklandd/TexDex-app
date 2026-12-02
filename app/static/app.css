@@ -252,7 +252,9 @@ input[aria-invalid="true"] { border-bottom-color: var(--rust); }
 #map-box .pin.mine circle:not(.halo) { fill: var(--rust); }
 #map-box .pin circle.halo { fill: var(--rust-wash); stroke: var(--rust); stroke-dasharray: 3 3; stroke-width: 1.2; }
 #map-box .pin.sel circle:not(.halo) { stroke-width: 3.5; }
-.gulf-btn { position: absolute; right: 2px; bottom: 6px; min-height: 44px; font-family: var(--type); font-size: 12px; padding: 6px 10px 4px; border: 1px solid var(--ink);
+/* Sits under the drawing, not on top of it: over the map it covered pins
+   just off the coast. */
+.gulf-btn { display: block; margin: 6px 0 0 auto; min-height: 44px; font-family: var(--type); font-size: 12px; padding: 6px 10px 4px; border: 1px solid var(--ink);
   background: var(--card); border-radius: 2px; }
 .gulf-btn.on { background: var(--ink); color: var(--card); }
 .compass { position: absolute; left: 4px; bottom: 4px; width: 34px; height: 34px; opacity: .7; pointer-events: none; }
