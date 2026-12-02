@@ -544,6 +544,17 @@ input:focus-visible { outline: none; border-bottom-width: 2.5px; border-bottom-c
   background: var(--card); border: 1px solid var(--ink); border-radius: 2px; padding: 0 8px; }
 .sort-dir { min-height: 44px; white-space: nowrap; }
 
+/* Dex pages: arrows either side of a page-number drop-down. */
+.pager { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 12px 0; }
+.pager .btn { min-width: 44px; min-height: 44px; padding: 0 12px; font-size: 22px; }
+.pager .btn:disabled { opacity: .35; }
+.page-pick { flex: 1; min-width: 0; min-height: 44px; font-family: var(--type); font-size: 14px; color: var(--ink);
+  background: var(--card); border: 1px solid var(--ink); border-radius: 2px; padding: 0 8px; }
+.page-range { flex: 1 1 100%; text-align: center; font-family: var(--type); font-size: 12px; color: var(--ink-soft); }
+/* Cards below the screen are skipped until scrolled near, so a page of 100
+   only costs the phone the dozen or so cards it can actually see. */
+#dex-grid .card-wrap { content-visibility: auto; contain-intrinsic-size: auto 220px; }
+
 /* The small venomous mark (cards and species page) and the bounty bonus
    tag (card face and species page). */
 .venom-mark { display: inline-flex; align-items: center; gap: 3px; font-family: var(--type); font-size: 11px; letter-spacing: .04em;
