@@ -1163,9 +1163,27 @@ function renderMap() {
     ${colour.outside_land ? `<button class="gulf-btn${m.region === "outside_land" ? " on" : ""}" data-region="outside_land">Gulf waters</button>` : ""}`;
   // The drawing is hidden from screen readers and skipped by Tab: the region
   // strip above and the photo list below are the same choices as real buttons.
-  zoomTo(box.querySelector("svg.tx"), view);
-  box.querySelectorAll("[data-region]").forEach((el) => el.addEventListener("click", () => pickRegion(el.dataset.region)));
-  box.querySelectorAll(".pin").forEach((el) => el.addEventListener("click", () => openPin(Number(el.dataset.pin))));
+  const svg = box.querySelector("svg.tx");
+  zoomTo(svg, view);
+  // Pins are drawn about 7 px wide on a phone, far smaller than a fingertip,
+  // so a tap aimed at one usually landed on the region under it and zoomed
+  // instead. Now any tap on the map first looks for the nearest pin within
+  // PIN_REACH screen pixels (a fingertip's radius); only if there is none
+  // does it count as a tap on the region. Nearest wins, so pins close
+  // together still each get picked.
+  svg.addEventListener("click", (event) => {
+    const toScreen = svg.getScreenCTM();
+    let best = null, bestDist = PIN_REACH;
+    for (const p of shown) {
+      const s = new DOMPoint(p.x, p.y).matrixTransform(toScreen);
+      const dist = Math.hypot(s.x - event.clientX, s.y - event.clientY);
+      if (dist <= bestDist) { best = p; bestDist = dist; }
+    }
+    if (best) return openPin(best.i);
+    const region = event.target.closest("[data-region]");
+    if (region) pickRegion(region.dataset.region);
+  });
+  box.querySelectorAll("button[data-region]").forEach((el) => el.addEventListener("click", () => pickRegion(el.dataset.region)));
 
   const pinsIn = (code) => map.pins.filter((p) => p.region === code).length;
   $("map-regions").innerHTML = regionTabsHtml(m.regions, m.region, (reg) => pinsIn(reg.code) || "");
@@ -1184,6 +1202,10 @@ function renderMap() {
     </button>`).join("");
   $("map-list").querySelectorAll(".entry").forEach((el) => el.addEventListener("click", () => openPin(Number(el.dataset.pin))));
 }
+
+// How close (in screen pixels) a tap must be to a pin to pick it: half of
+// the 44 px minimum touch target that phone guidelines recommend.
+const PIN_REACH = 22;
 
 // Slide the map's view from where it was to the new rectangle (about a third of a second).
 function zoomTo(svg, target) {
