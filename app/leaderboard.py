@@ -32,7 +32,7 @@ def build(rows: list[dict], dex, region: str | None = None, sort: str = "xp",
             continue  # a region board only counts catches made in that region
         person = people.setdefault(row["username"], {
             "username": row["username"], "display_name": row["display_name"],
-            "avatar": row["avatar"], "profile_photo": row["profile_photo"],
+            "avatar": row["avatar"],
             "xp": 0, "species_ids": set(), "best": None})
         person["xp"] += row["xp"]
         person["species_ids"].add(row["species_id"])
@@ -58,7 +58,7 @@ def build(rows: list[dict], dex, region: str | None = None, sort: str = "xp",
     for rank, p in enumerate(ordered, start=1):
         entries.append({
             "rank": rank, "username": p["username"], "display_name": p["display_name"],
-            "avatar": p["avatar"], "profile_photo": p["profile_photo"],
+            "avatar": p["avatar"],
             "xp": p["xp"], "species": len(p["species_ids"]),
             "rarest": p["best"][1] if p["best"] else None,
             "you": p["username"] == me,

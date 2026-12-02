@@ -94,7 +94,7 @@ def seed(config: dict, use_supabase: bool, catches_each: int = 8, rng_seed: int 
             g.access_token = session["token"]
             user_id = session["user_id"]
             # Public, so the demo leaderboards have people on them.
-            store.update_profile(db, user_id, display_name, "🤠", True, "")
+            store.update_profile(db, user_id, display_name, "🤠", True)
             for _ in range(catches_each):
                 lat = home_lat + rng.uniform(-SCATTER_DEGREES, SCATTER_DEGREES)
                 lon = home_lon + rng.uniform(-SCATTER_DEGREES, SCATTER_DEGREES)

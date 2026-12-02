@@ -24,15 +24,14 @@ import requests
 from flask import Flask, g, jsonify, request, send_file, send_from_directory
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-from data_engine.rarity import SIMPLE_CUTOFFS, season_of
+from data_engine.rarity import season_of
 
 from . import bounty, game, leaderboard, store as sqlite_store, supabase_store
 from .catch import CatchFlow
 from .config import load_config, share_files_with_identify
 from .dex import TIER_LABELS, Dex, region_info
 from .privacy import location_for_shared_map
-from .profile_photo import NotAPicture, make_profile_photo
-from .texas_map import build_map, project_point
+from .texas_map import build_map, project_point, unproject_point
 
 STATIC = Path(__file__).resolve().parent / "static"
 COOKIES = (supabase_store.COOKIE, supabase_store.REFRESH_COOKIE)  # cleared on log-out
@@ -207,7 +206,7 @@ def create_app(config: dict | None = None) -> Flask:
         always takes every field, so nothing is lost by accident."""
         merged = {**user, **changes}
         store.update_profile(db, g.user_id, merged["display_name"], merged["avatar"],
-                             bool(merged["is_public"]), merged["profile_photo"])
+                             bool(merged["is_public"]))
 
     @app.post("/api/profile")
     @login_required
@@ -223,24 +222,39 @@ def create_app(config: dict | None = None) -> Flask:
         save_profile(user, display_name=display_name, avatar=avatar, is_public=is_public)
         return jsonify(profile_payload(g.user_id))
 
-    @app.post("/api/profile/photo")
+    @app.post("/api/password")
     @login_required
-    def upload_profile_photo():
-        photo = request.files.get("photo")
-        if photo is None:
-            return jsonify(error="No picture was sent."), 400
-        try:
-            data_url = make_profile_photo(photo.read())
-        except NotAPicture as error:
-            return jsonify(error=str(error)), 422
-        save_profile(store.get_user(db, g.user_id), profile_photo=data_url)
-        return jsonify(profile_payload(g.user_id))
+    def change_password():
+        """Asks for the current password too, so someone who picks up a
+        logged-in phone can't lock the owner out."""
+        body = request.get_json(silent=True) or {}
+        current = str(body.get("current", ""))
+        new = str(body.get("new", ""))
+        if len(new) < 8:
+            return jsonify(error="New passwords need at least 8 characters."), 400
+        if new == current:
+            return jsonify(error="That's the same as your current password."), 400
+        username = store.get_user(db, g.user_id)["username"]
+        if not store.change_password(db, g.user_id, username, current, new):
+            return jsonify(error="Your current password isn't right."), 403
+        return jsonify(ok=True)
 
-    @app.delete("/api/profile/photo")
+    @app.delete("/api/account")
     @login_required
-    def remove_profile_photo():
-        save_profile(store.get_user(db, g.user_id), profile_photo="")
-        return jsonify(profile_payload(g.user_id))
+    def delete_account():
+        """Deletes the account and everything in it. Needs the password, so a
+        phone left logged in can't be used to wipe someone's journal."""
+        body = request.get_json(silent=True) or {}
+        username = store.get_user(db, g.user_id)["username"]
+        for old_file in store.clear_pending(db, g.user_id):  # unconfirmed photos
+            Path(old_file).unlink(missing_ok=True)
+        if not store.delete_account(db, g.user_id, username, str(body.get("password", ""))):
+            return jsonify(error="That password isn't right."), 403
+        g.new_cookies = {}
+        response = jsonify(ok=True)
+        for name in COOKIES:
+            response.delete_cookie(name)
+        return response
 
     @app.get("/api/leaderboard")
     @login_required
@@ -271,7 +285,20 @@ def create_app(config: dict | None = None) -> Flask:
         season = request.args.get("season") or None
         if season == "now":
             season = season_of(date.today())
-        return jsonify(dex.view(store.catches_for_user(db, g.user_id), region, group, season))
+        mine = store.catches_for_user(db, g.user_id)
+        view = dex.view(mine, region, group, season)
+        # This month's unclaimed bounty bonus goes on the card face (and only
+        # the bonus: the normal XP is on the species page).
+        bonuses = open_bounties(mine)
+        for entry in view["entries"]:
+            entry["bonus_xp"] = bonuses.get(entry["species_id"], 0)
+        return jsonify(view)
+
+    def open_bounties(mine: list[dict]) -> dict:
+        """{species_id: bonus XP} for this month's bounties the user hasn't claimed yet."""
+        today = date.today()
+        return {sid: bonus for sid, _tier, bonus in bounty.bounties_for(dex, today.year, today.month)
+                if not bounty.claimed_this_month(sid, mine, today)}
 
     @app.get("/api/species/<species_id>")
     @login_required
@@ -279,7 +306,8 @@ def create_app(config: dict | None = None) -> Flask:
         detail = dex.detail(species_id)
         if detail is None:
             return jsonify(error="No such species."), 404
-        mine = [c for c in store.catches_for_user(db, g.user_id) if c["species_id"] == species_id]
+        all_mine = store.catches_for_user(db, g.user_id)
+        mine = [c for c in all_mine if c["species_id"] == species_id]
         detail["catches"] = [{"catch_id": c["id"], "caught_at": c["caught_at"],
                               "region": flow.dex_region(c["region"]),
                               "notes": c.get("notes") or ""} for c in reversed(mine)]
@@ -289,11 +317,11 @@ def create_app(config: dict | None = None) -> Flask:
             {"region": flow.dex_region(f["region"]), "username": f["username"],
              "date": f["caught_at"][:10], "you": f["username"] == me}
             for f in store.first_logged(db, species_id)]
-        # For the "How rarity works" note. The cutoffs come straight from
-        # Person A's rarity.py (read only), so the explanation can never
-        # disagree with how the tiers were actually built.
-        detail["rarity_cutoffs"] = [{"tier": tier, "min_share": share} for share, tier in SIMPLE_CUTOFFS]
-        detail["demo_data"] = config["demo_data"]
+        # The XP your next photo of it would earn at its usual rarity (the
+        # stamp tier): full XP if it's new to you, the repeat share if not.
+        # The real amount follows the tier where and when you take the photo.
+        detail["xp"] = game.xp_for_catch(detail["tier"], is_new_species=not mine)
+        detail["bonus_xp"] = open_bounties(all_mine).get(species_id, 0)
         return jsonify(detail)
 
     @app.get("/api/still-to-find")
@@ -369,12 +397,21 @@ def create_app(config: dict | None = None) -> Flask:
     @app.get("/api/region")
     @login_required
     def region_lookup():
-        """Which region is this point in? Used for the camera screen's label."""
+        """Which region is this point in? Used for the camera screen's label,
+        and for a pin dropped on the map (?x=&y= on the drawing), which is
+        turned back into a latitude/longitude here and returned."""
         try:
-            lat, lon = float(request.args["lat"]), float(request.args["lon"])
+            if "x" in request.args:
+                if state["map"] is None:
+                    state["map"] = build_map(config["regions_geojson"], config["outline_geojson"])
+                if not state["map"]["available"]:
+                    return jsonify(region=None)
+                lat, lon = unproject_point(state["map"], float(request.args["x"]), float(request.args["y"]))
+            else:
+                lat, lon = float(request.args["lat"]), float(request.args["lon"])
         except (KeyError, ValueError):
             return jsonify(region=None)
-        return jsonify(region=flow.dex_region(flow.region_at(lat, lon)))
+        return jsonify(region=flow.dex_region(flow.region_at(lat, lon)), lat=lat, lon=lon)
 
     # ---------- catching ----------
 
@@ -393,10 +430,13 @@ def create_app(config: dict | None = None) -> Flask:
         # "upload" only comes from the camera-failed screen; anything else
         # is treated as a live camera photo.
         source = "upload" if request.form.get("source") == "upload" else "camera"
+        # For an upload, where it was taken: "photo" = the GPS saved in the
+        # file (the default), "here" or "pin" = the lat/lon sent with it.
+        location = request.form.get("location", "photo")
         result = flow.start_identify(
             g.user_id, photo.read(),
             _float_or_none(request.form.get("lat")), _float_or_none(request.form.get("lon")),
-            source=source)
+            source=source, use_photo_location=location == "photo")
         # 422 = "we understood the request but can't use this photo"
         return jsonify(result), (200 if result["ok"] else 422)
 
@@ -422,6 +462,15 @@ def create_app(config: dict | None = None) -> Flask:
         if not store.set_notes(db, g.user_id, catch_id, notes):
             return jsonify(error="Entry not found."), 404  # same answer for "not yours"
         return jsonify(ok=True, notes=notes)
+
+    @app.delete("/api/catches/<int:catch_id>")
+    @login_required
+    def delete_catch(catch_id):
+        """Delete one of your photos. Everything else (XP, level, badges,
+        streak, first logged) is worked out from the photos that remain."""
+        if not store.delete_catch(db, g.user_id, catch_id):
+            return jsonify(error="Entry not found."), 404  # same answer for "not yours"
+        return jsonify(ok=True)
 
     @app.get("/api/photos/<int:catch_id>")
     @login_required

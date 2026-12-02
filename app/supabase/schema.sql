@@ -20,10 +20,7 @@ create table profiles (
     display_name text not null,
     avatar       text not null default '🤠',
     created_at   timestamptz not null default now(),
-    is_public    boolean not null default false,   -- true = shown on leaderboards
-    -- A 128 px JPEG as a data: URL ('' = none). Small enough to keep in the
-    -- row, which avoids a second storage bucket with its own rules.
-    profile_photo text not null default '' check (length(profile_photo) <= 40000)
+    is_public    boolean not null default true     -- true = shown on leaderboards (the default)
 );
 
 -- Reference data from Person A's CSVs (docs/interface.md). Read-only for users.
@@ -93,12 +90,12 @@ create policy "rarity: read"  on rarity  for select to authenticated using (true
 
 -- Catches: you can read and add only your own. The update policy only
 -- matches your own rows, and the grant above only allows the notes column,
--- so species, place, date and XP can't be changed. No delete policy, so
--- catches cannot be removed from the app.
+-- so species, place, date and XP can't be changed. You can delete your own.
 create policy "own catches: read"   on catches for select to authenticated using (auth.uid() = user_id);
 create policy "own catches: insert" on catches for insert to authenticated with check (auth.uid() = user_id);
 create policy "own catches: notes"  on catches for update to authenticated
     using (auth.uid() = user_id) with check (auth.uid() = user_id);
+create policy "own catches: delete" on catches for delete to authenticated using (auth.uid() = user_id);
 
 -- The shared map shows OTHER people's catches through this view. It runs
 -- with the view owner's rights (security_invoker = false) so it can see past
@@ -132,11 +129,11 @@ grant select on first_logged to authenticated;
 
 -- Leaderboards: the catches of PUBLIC profiles only. Runs with the owner's
 -- rights so it can see past the "own catches" and "own profile" rules, but
--- only hands out who (username, name, seal, picture) and what (species,
+-- only hands out who (username, name, seal) and what (species,
 -- region, tier, XP): no dates, locations, photos or notes. A private
 -- profile's catches never appear here at all.
 create view leaderboard_catches with (security_invoker = false) as
-    select p.username, p.display_name, p.avatar, p.profile_photo,
+    select p.username, p.display_name, p.avatar,
            c.species_id, c.region, c.tier, c.xp
     from catches c join profiles p on p.id = c.user_id
     where p.is_public;
@@ -151,3 +148,17 @@ create policy "own photos: read" on storage.objects for select to authenticated
     using (bucket_id = 'photos' and (storage.foldername(name))[1] = auth.uid()::text);
 create policy "own photos: upload" on storage.objects for insert to authenticated
     with check (bucket_id = 'photos' and (storage.foldername(name))[1] = auth.uid()::text);
+create policy "own photos: delete" on storage.objects for delete to authenticated
+    using (bucket_id = 'photos' and (storage.foldername(name))[1] = auth.uid()::text);
+
+-- Deleting your own account: a logged-in user can't delete from auth.users
+-- directly, so this function does it for them ("security definer" runs it
+-- with the table owner's rights), and only ever for auth.uid(), the caller.
+-- The profile and its catches go too (on delete cascade). The app deletes
+-- the photos in Storage first, while the user still can.
+create or replace function public.delete_my_account() returns void
+language sql security definer set search_path = '' as $$
+    delete from auth.users where id = auth.uid();
+$$;
+revoke all on function public.delete_my_account() from public, anon;
+grant execute on function public.delete_my_account() to authenticated;

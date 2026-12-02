@@ -77,11 +77,14 @@ class CatchFlow:
     # ---------- step 1 ----------
 
     def start_identify(self, user_id: int, photo_bytes: bytes, latitude, longitude,
-                       source: str = "camera") -> dict:
+                       source: str = "camera", use_photo_location: bool = True) -> dict:
         """Returns {"ok": True, pending_id, guesses, region} or {"ok": False, "error": {...}}.
 
         source: "camera" for a live photo taken by our page, "upload" for a
         file picked from the device (only offered when the camera won't open).
+        use_photo_location: for an upload, take the place from the GPS saved
+        in the file; if False, use latitude/longitude as given (the phone's
+        current position, or a pin the user dropped on the map).
         """
         try:
             image = Image.open(io.BytesIO(photo_bytes))
@@ -95,7 +98,8 @@ class CatchFlow:
                 # Where the PHOTO was taken, not where the phone is now: an
                 # upload may be from earlier in the week, somewhere else.
                 # No location in the file = no map pin and no location boost.
-                latitude, longitude = meta["latitude"], meta["longitude"]
+                if use_photo_location:
+                    latitude, longitude = meta["latitude"], meta["longitude"]
             # Phones store "which way up" as a note in the file instead of
             # rotating the pixels. Apply it so the model sees it upright.
             image = ImageOps.exif_transpose(image).convert("RGB")

@@ -521,14 +521,28 @@ def test_protected_species_pin_is_only_a_rough_area(map_config, dex, tmp_path):
 
 # ---------- species page: rarity explanation and venom first aid ----------
 
-def test_species_page_carries_the_real_rarity_cutoffs(client):
-    """The "How rarity works" note is built from these, so it must be the
-    exact cutoffs rarity.py used, most common tier first."""
-    from data_engine.rarity import SIMPLE_CUTOFFS
+def test_species_page_shows_its_xp_and_any_bounty_bonus(client, dex):
+    """Full new-species XP before you have it, the repeat share after; the
+    bounty bonus only while this month's bounty is unclaimed."""
+    from app import bounty
     sign_up(client)
-    detail = client.get("/api/species/sp_0002").get_json()
-    assert detail["rarity_cutoffs"] == [{"tier": t, "min_share": m} for m, t in SIMPLE_CUTOFFS]
-    assert detail["demo_data"] is True  # tests always run on the made-up demo set
+    today = date.today()
+    sid, tier, bonus = bounty.bounties_for(dex, today.year, today.month)[0]
+    detail = client.get(f"/api/species/{sid}").get_json()
+    assert detail["xp"] == game.xp_for_catch(detail["tier"], is_new_species=True)
+    assert detail["bonus_xp"] == bonus > 0
+    # The Dex card face carries the bonus (and nothing for other species).
+    entries = {e["species_id"]: e for e in client.get("/api/dex").get_json()["entries"]}
+    assert entries[sid]["bonus_xp"] == bonus
+    assert sum(1 for e in entries.values() if e["bonus_xp"]) <= 3
+
+
+def test_species_xp_drops_to_the_repeat_share_once_caught(client):
+    sign_up(client)
+    reveal = catch_one(client)
+    sid = reveal["species"]["species_id"]
+    detail = client.get(f"/api/species/{sid}").get_json()
+    assert detail["xp"] == game.xp_for_catch(detail["tier"], is_new_species=False)
 
 
 def test_venom_first_aid_is_shown_wherever_the_warning_is():
@@ -866,47 +880,43 @@ def test_bounties_api_shows_claimed(client):
     assert all({"species_id", "common_name", "tier", "bonus_xp"} <= set(b) for b in data["bounties"])
 
 
-# ---------- profile pictures ----------
-
-def test_profile_picture_is_small_square_and_has_no_hidden_details():
-    import base64
-    from app.profile_photo import SIZE, make_profile_photo
-    data_url = make_profile_photo(camera_jpeg())  # a phone photo WITH GPS in it
-    assert data_url.startswith("data:image/jpeg;base64,")
-    picture = Image.open(io.BytesIO(base64.b64decode(data_url.split(",", 1)[1])))
-    assert picture.size == (SIZE, SIZE)
-    meta = photo_check.read_upload_metadata(picture)
-    assert meta["latitude"] is None and meta["camera"] == ""  # GPS and camera notes are gone
-
-
-def test_profile_picture_upload_and_remove(client):
-    sign_up(client)
-    sent = client.post("/api/profile/photo", content_type="multipart/form-data",
-                       data={"photo": (io.BytesIO(jpeg_bytes(sharp_image())), "me.jpg")})
-    assert sent.status_code == 200 and sent.get_json()["user"]["profile_photo"].startswith("data:image/jpeg")
-    bad = client.post("/api/profile/photo", content_type="multipart/form-data",
-                      data={"photo": (io.BytesIO(b"not a picture"), "me.jpg")})
-    assert bad.status_code == 422
-    assert client.delete("/api/profile/photo").get_json()["user"]["profile_photo"] == ""
-
-
 # ---------- public profiles and leaderboards ----------
 
-def test_profiles_start_private_and_can_be_made_public(client):
+def test_profiles_start_public_and_can_go_private(client):
     sign_up(client)
-    assert client.get("/api/profile").get_json()["user"]["is_public"] is False
-    made_public = client.post("/api/profile", json={"is_public": True}).get_json()
-    assert made_public["user"]["is_public"] is True
+    assert client.get("/api/profile").get_json()["user"]["is_public"] is True
+    went_private = client.post("/api/profile", json={"is_public": False}).get_json()
+    assert went_private["user"]["is_public"] is False
     # Editing the name alone leaves the setting alone.
-    assert client.post("/api/profile", json={"display_name": "New Name"}).get_json()["user"]["is_public"] is True
-    # Only a real true counts.
+    assert client.post("/api/profile", json={"display_name": "New Name"}).get_json()["user"]["is_public"] is False
+    # Only a real true makes a profile public.
     assert client.post("/api/profile", json={"is_public": "yes"}).get_json()["user"]["is_public"] is False
+    assert client.post("/api/profile", json={"is_public": True}).get_json()["user"]["is_public"] is True
+
+
+def test_existing_accounts_are_made_public_once(config):
+    """An old database (private by default) is switched to public once; a
+    user who goes private afterwards stays private across restarts."""
+    import sqlite3
+    db = config["db_path"]
+    db.parent.mkdir(parents=True, exist_ok=True)
+    with sqlite3.connect(db) as conn:  # the old table, before public-by-default
+        conn.execute("CREATE TABLE users (id INTEGER PRIMARY KEY, username TEXT UNIQUE NOT NULL, "
+                     "display_name TEXT NOT NULL, avatar TEXT NOT NULL DEFAULT 'x', password_hash TEXT NOT NULL, "
+                     "salt TEXT NOT NULL, created_at TEXT NOT NULL, is_public INTEGER NOT NULL DEFAULT 0)")
+        conn.execute("INSERT INTO users (username, display_name, password_hash, salt, created_at) "
+                     "VALUES ('old_timer', 'Old', 'h', '00', '2026-01-01')")
+    store.init_db(db)
+    assert store.get_user(db, 1)["is_public"] is True
+    store.update_profile(db, 1, "Old", "x", False)
+    store.init_db(db)  # e.g. the server restarting
+    assert store.get_user(db, 1)["is_public"] is False
 
 
 def board_rows():
     """Made-up leaderboard rows (what store.public_catches returns)."""
     def row(user, species, region, tier, xp):
-        return {"username": user, "display_name": user.title(), "avatar": "🤠", "profile_photo": "",
+        return {"username": user, "display_name": user.title(), "avatar": "🤠",
                 "species_id": species, "region": region, "tier": tier, "xp": xp}
     return [
         row("ann", "sp_0001", "30", "common", 40), row("ann", "sp_0007", "30", "common", 40),
@@ -942,7 +952,7 @@ def test_private_profiles_never_reach_the_leaderboard(config):
     public, private = create_app(config).test_client(), create_app(config).test_client()
     sign_up(public, "show_me")
     sign_up(private, "hide_me")
-    public.post("/api/profile", json={"is_public": True})
+    private.post("/api/profile", json={"is_public": False})
     catch_one(public)
     catch_one(private)
     for client in (public, private):
@@ -951,7 +961,7 @@ def test_private_profiles_never_reach_the_leaderboard(config):
     board = private.get("/api/leaderboard").get_json()
     assert board["you_are_public"] is False and board["mine"] is None
     assert store.public_catches(config["db_path"])[0].keys() == {
-        "username", "display_name", "avatar", "profile_photo", "species_id", "region", "tier", "xp"}
+        "username", "display_name", "avatar", "species_id", "region", "tier", "xp"}
 
 
 def test_region_leaderboard_api(map_config):
@@ -1083,3 +1093,91 @@ def test_still_to_find_api(client):
     sign_up(client)
     assert len(client.get("/api/still-to-find?region=30").get_json()["species"]) <= 5
     assert client.get("/api/still-to-find?region=nowhere").status_code == 400
+
+
+# ---------- upload location, password, deleting photos and accounts ----------
+
+def test_upload_can_use_a_chosen_place_instead_of_the_photo_gps(config, dex):
+    """use_photo_location=False (current location or a dropped pin): the
+    lat/lon sent with the upload wins over the GPS saved in the file."""
+    store.init_db(config["db_path"])
+    user = store.create_user(config["db_path"], "pinner", "not-a-real-password", "Pin")
+    flow = CatchFlow(config, dex)
+    flow.start_identify(user, camera_jpeg(gps=AUSTIN), 31.76, -106.48, source="upload",
+                        use_photo_location=False)
+    with store.connect(config["db_path"]) as conn:
+        row = conn.execute("SELECT latitude, longitude FROM pending").fetchone()
+    assert (row["latitude"], row["longitude"]) == (31.76, -106.48)
+
+
+def test_upload_location_field_reaches_the_catch_flow(client):
+    sign_up(client)
+    sent = client.post("/api/identify", content_type="multipart/form-data", data={
+        "photo": (io.BytesIO(camera_jpeg(gps=AUSTIN)), "IMG_0002.jpg"), "source": "upload",
+        "location": "pin", "lat": "29.42", "lon": "-98.49"})
+    assert sent.status_code == 200
+
+
+def test_a_dropped_pin_turns_back_into_the_same_place(map_config):
+    """/api/region?x=&y= is the reverse of where a lat/lon is drawn."""
+    from app.texas_map import build_map, project_point
+    client = create_app(map_config).test_client()
+    sign_up(client)
+    drawing = build_map(map_config["regions_geojson"], map_config["outline_geojson"])
+    x, y = project_point(drawing, *AUSTIN)
+    found = client.get(f"/api/region?x={x}&y={y}").get_json()
+    assert found["lat"] == pytest.approx(AUSTIN[0], abs=0.01)
+    assert found["lon"] == pytest.approx(AUSTIN[1], abs=0.01)
+    assert found["region"]["code"] == "30"  # Austin is in region 30 in the test shapes
+
+
+def test_change_password_needs_the_current_one(client):
+    sign_up(client)
+    wrong = client.post("/api/password", json={"current": "not-it-at-all", "new": "another-made-up-pass"})
+    assert wrong.status_code == 403
+    assert client.post("/api/password", json={"current": "not-a-real-password", "new": "short"}).status_code == 400
+    ok = client.post("/api/password", json={"current": "not-a-real-password", "new": "another-made-up-pass"})
+    assert ok.status_code == 200
+    client.post("/api/logout")
+    assert client.post("/api/login", json={"username": "ranger_test", "password": "not-a-real-password"}).status_code == 401
+    assert client.post("/api/login", json={"username": "ranger_test", "password": "another-made-up-pass"}).status_code == 200
+
+
+def test_deleting_a_photo_removes_it_and_its_xp(client, config):
+    sign_up(client)
+    first, second = catch_one(client), catch_one(client)
+    before = client.get("/api/profile").get_json()["level"]["xp"]
+    photo_file = store.get_catch(config["db_path"], first["catch_id"])["photo_file"]
+    assert client.delete(f"/api/catches/{first['catch_id']}").status_code == 200
+    from pathlib import Path
+    assert not Path(photo_file).exists()
+    assert client.get(f"/api/photos/{first['catch_id']}").status_code == 404
+    after = client.get("/api/profile").get_json()["level"]["xp"]
+    assert after == before - first["xp"]
+    assert client.delete(f"/api/catches/{first['catch_id']}").status_code == 404  # already gone
+    assert second["catch_id"] != first["catch_id"]
+
+
+def test_you_cannot_delete_someone_elses_photo(config):
+    owner, other = create_app(config).test_client(), create_app(config).test_client()
+    sign_up(owner, "owner_one")
+    sign_up(other, "other_one")
+    reveal = catch_one(owner)
+    assert other.delete(f"/api/catches/{reveal['catch_id']}").status_code == 404
+    assert store.get_catch(config["db_path"], reveal["catch_id"]) is not None
+
+
+def test_deleting_the_account_needs_the_password_and_removes_everything(client, config):
+    sign_up(client)
+    reveal = catch_one(client)
+    photo_file = store.get_catch(config["db_path"], reveal["catch_id"])["photo_file"]
+    assert client.delete("/api/account", json={"password": "wrong-password-here"}).status_code == 403
+    assert client.get("/api/profile").status_code == 200  # still there
+    assert client.delete("/api/account", json={"password": "not-a-real-password"}).status_code == 200
+    from pathlib import Path
+    assert not Path(photo_file).exists()
+    assert store.get_catch(config["db_path"], reveal["catch_id"]) is None
+    assert client.get("/api/profile").status_code == 401  # logged out
+    assert client.post("/api/login", json={"username": "ranger_test", "password": "not-a-real-password"}).status_code == 401
+    # The username is free again.
+    assert sign_up(client).status_code == 200

@@ -123,6 +123,17 @@ def log_in(db: SupabaseDB, username: str, password: str) -> dict | None:
     return _session(_check(r).json())
 
 
+def change_password(db: SupabaseDB, user_id: str, username: str, current: str, new: str) -> bool:
+    """Check `current` by logging in with it, then ask Supabase Auth to set
+    the new password on that fresh session. False if `current` is wrong."""
+    session = log_in(db, username, current)
+    if session is None or session["user_id"] != user_id:
+        return False
+    _check(requests.put(f"{db.url}/auth/v1/user", headers=_headers(db, session["token"]),
+                        json={"password": new}, timeout=TIMEOUT))
+    return True
+
+
 def who_is(db: SupabaseDB, cookies) -> dict | None:
     """Who sent this request? Asks Supabase whether the access token is valid.
     If it has expired (they last an hour), swaps the refresh token for a new
@@ -149,16 +160,16 @@ def log_out(db: SupabaseDB, cookies) -> None:
 
 def get_user(db: SupabaseDB, user_id: str) -> dict | None:
     rows = _rows(db, "profiles", {"id": f"eq.{user_id}",
-                                  "select": "id,username,display_name,avatar,created_at,is_public,profile_photo"})
+                                  "select": "id,username,display_name,avatar,created_at,is_public"})
     return rows[0] if rows else None
 
 
 def update_profile(db: SupabaseDB, user_id: str, display_name: str, avatar: str,
-                   is_public: bool, profile_photo: str) -> None:
+                   is_public: bool) -> None:
     _check(requests.patch(f"{db.url}/rest/v1/profiles", params={"id": f"eq.{user_id}"},
                           headers=_headers(db, _user_token()), timeout=TIMEOUT,
                           json={"display_name": display_name, "avatar": avatar,
-                                "is_public": is_public, "profile_photo": profile_photo}))
+                                "is_public": is_public}))
 
 
 # ---------- pending IDs ----------
@@ -226,6 +237,42 @@ def get_catch(db: SupabaseDB, catch_id: int) -> dict | None:
     return rows[0] if rows else None
 
 
+def _delete_photos(db: SupabaseDB, token: str, paths: list[str]) -> None:
+    """Remove photos from the private bucket (the Storage rule only lets you
+    delete files in your own folder)."""
+    if paths:
+        _check(requests.delete(f"{db.url}/storage/v1/object/{BUCKET}", timeout=TIMEOUT,
+                               headers=_headers(db, token), json={"prefixes": paths}))
+
+
+def delete_catch(db: SupabaseDB, user_id, catch_id: int) -> bool:
+    """Delete one of YOUR catches and its photo. RLS only lets you see and
+    delete your own rows, so someone else's id simply isn't found."""
+    catch = get_catch(db, catch_id)
+    if catch is None or catch["user_id"] != user_id:
+        return False
+    _delete_photos(db, _user_token(), [catch["photo_file"]])
+    _check(requests.delete(f"{db.url}/rest/v1/catches", params={"id": f"eq.{catch_id}"},
+                           headers=_headers(db, _user_token()), timeout=TIMEOUT))
+    return True
+
+
+def delete_account(db: SupabaseDB, user_id, username: str, password: str) -> bool:
+    """Check the password by logging in with it, delete the user's photos
+    from Storage, then call delete_my_account() (migration 05), which deletes
+    the login itself; the profile and catches go with it (on delete cascade)."""
+    session = log_in(db, username, password)
+    if session is None or session["user_id"] != user_id:
+        return False
+    token = session["token"]
+    photos = _check(requests.get(f"{db.url}/rest/v1/catches", timeout=TIMEOUT, headers=_headers(db, token),
+                                 params={"user_id": f"eq.{user_id}", "select": "photo_file"})).json()
+    _delete_photos(db, token, [p["photo_file"] for p in photos])
+    _check(requests.post(f"{db.url}/rest/v1/rpc/delete_my_account", headers=_headers(db, token),
+                         json={}, timeout=TIMEOUT))
+    return True
+
+
 def photo_already_used(db: SupabaseDB, user_id, photo_hash: str) -> bool:
     return bool(_rows(db, "catches", {"user_id": f"eq.{user_id}",
                                       "photo_hash": f"eq.{photo_hash}", "select": "id"}))
@@ -261,7 +308,7 @@ def public_catches(db: SupabaseDB) -> list[dict]:
     (schema.sql). The view only has who and what: no dates, locations,
     photos or notes, and private profiles are left out by the database."""
     return _rows(db, "leaderboard_catches", {
-        "select": "username,display_name,avatar,profile_photo,species_id,region,tier,xp"})
+        "select": "username,display_name,avatar,species_id,region,tier,xp"})
 
 
 def all_catch_points(db: SupabaseDB) -> list[dict]:
